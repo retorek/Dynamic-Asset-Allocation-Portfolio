@@ -8,10 +8,9 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import yfinance as yf
 
+from pipeline.clean import FIELDS
 from pipeline.config import eda_dir, load_config, raw_dir, results_dir
 from pipeline.plotstyle import apply_style, save
-
-FIELDS = ["Open", "High", "Low", "Close", "Adj Close", "Volume"]
 
 
 def download_funds(cfg: dict) -> pd.DataFrame:

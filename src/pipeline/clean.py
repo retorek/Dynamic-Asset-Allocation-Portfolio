@@ -103,26 +103,25 @@ def sanity_violations(open_: pd.DataFrame, high: pd.DataFrame, low: pd.DataFrame
     return pd.concat(parts, ignore_index=True).sort_values(["date", "ticker", "check"], ignore_index=True)
 
 
-def extreme_moves(adj_close: pd.DataFrame, close: pd.DataFrame, threshold: float) -> pd.DataFrame:
-    """Huge daily moves are kept, but listed with raw and adjusted prices so the team can judge each one."""
-    ret = adj_close.pct_change(fill_method=None)
-    mask = ret.abs() > threshold
-    out = _long(mask, ret, "extreme_move").rename(columns={"value": "simple_return"}).drop(columns="check")
-    for name, frame in [("adj_prev", adj_close.shift(1)), ("adj_now", adj_close),
+def _jumps(change: pd.DataFrame, level: pd.DataFrame, close: pd.DataFrame, threshold: float,
+           value_name: str, level_name: str) -> pd.DataFrame:
+    """Rows where |change| > threshold, with the price levels around the jump so the team can judge each one."""
+    out = _long(change.abs() > threshold, change, "jump").rename(columns={"value": value_name}).drop(columns="check")
+    for name, frame in [(f"{level_name}_prev", level.shift(1)), (f"{level_name}_now", level),
                         ("close_prev", close.shift(1)), ("close_now", close)]:
         out[name] = [frame.at[d, t] for d, t in zip(out["date"], out["ticker"])]
     return out.sort_values(["date", "ticker"], ignore_index=True)
+
+
+def extreme_moves(adj_close: pd.DataFrame, close: pd.DataFrame, threshold: float) -> pd.DataFrame:
+    """Huge daily moves are kept, but listed with raw and adjusted prices so the team can judge each one."""
+    return _jumps(adj_close.pct_change(fill_method=None), adj_close, close, threshold, "simple_return", "adj")
 
 
 def split_suspects(adj_close: pd.DataFrame, close: pd.DataFrame, threshold: float) -> pd.DataFrame:
     """A jump in Adj Close / Close means a large distribution or a split handled differently in the two series."""
     ratio = adj_close / close
-    change = ratio.pct_change(fill_method=None).abs()
-    out = _long(change > threshold, change, "ratio_change").rename(columns={"value": "ratio_change"}).drop(columns="check")
-    for name, frame in [("ratio_prev", ratio.shift(1)), ("ratio_now", ratio),
-                        ("close_prev", close.shift(1)), ("close_now", close)]:
-        out[name] = [frame.at[d, t] for d, t in zip(out["date"], out["ticker"])]
-    return out.sort_values(["date", "ticker"], ignore_index=True)
+    return _jumps(ratio.pct_change(fill_method=None).abs(), ratio, close, threshold, "ratio_change", "ratio")
 
 
 def align_to_calendar(series: pd.Series, calendar: pd.DatetimeIndex) -> tuple[pd.Series, pd.DatetimeIndex]:

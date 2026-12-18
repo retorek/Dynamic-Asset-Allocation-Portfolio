@@ -58,8 +58,7 @@ def run_backtest(weights_on_dates: np.ndarray, returns_pct: np.ndarray, rebalanc
             w = w / w.sum()
         held = w
         turnovers.append(turnover)
-    return {"daily": np.array(daily), "days": np.array(days), "turnovers": np.array(turnovers),
-            "weights": np.asarray(weights_on_dates)}
+    return {"daily": np.array(daily), "days": np.array(days), "turnovers": np.array(turnovers)}
 
 
 def summarize(daily: pd.Series, rf_daily: pd.Series, turnovers: np.ndarray, weights: np.ndarray) -> dict:
