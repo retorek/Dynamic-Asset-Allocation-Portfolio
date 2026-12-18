@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from pipeline.config import load_config
-from pipeline.features import build_feature_array, feature_inputs, returns
+from pipeline.data.features import build_feature_array, feature_inputs, returns
 
 
 def synthetic_market(n_days: int, tickers: list[str], seed: int) -> tuple[pd.DataFrame, pd.Series]:

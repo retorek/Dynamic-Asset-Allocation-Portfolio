@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from pipeline.config import clean_dir, load_config, results_dir
-from pipeline.examples import load_feature_dates
+from pipeline.data.examples import load_feature_dates
 
 
 def assign_splits(table: pd.DataFrame, train_end: str, val_end: str) -> pd.Series:

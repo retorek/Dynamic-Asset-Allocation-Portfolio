@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from pipeline.backtest import min_variance_weights, rebalance_positions, run_backtest
+from pipeline.evaluation.backtest import min_variance_weights, rebalance_positions, run_backtest
 
 
 def test_diagonal_min_variance_is_inverse_variance():

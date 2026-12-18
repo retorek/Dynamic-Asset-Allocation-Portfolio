@@ -2,8 +2,8 @@
 import numpy as np
 import pandas as pd
 
-from pipeline.examples import example_table
-from pipeline.splits import apply_scaler, assign_splits, fit_scaler
+from pipeline.data.examples import example_table
+from pipeline.data.splits import apply_scaler, assign_splits, fit_scaler
 
 CFG = {"train_end": "2015-12-31", "val_end": "2019-12-31", "log_features": ["vol"], "log_floor": 1e-8}
 NAMES = ["ret", "vol"]

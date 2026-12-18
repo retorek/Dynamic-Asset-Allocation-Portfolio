@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from pipeline.clean import align_to_calendar, apply_missing_rule, find_gaps
+from pipeline.data.clean import align_to_calendar, apply_missing_rule, find_gaps
 
 
 def test_find_gaps_runs():
@@ -30,7 +30,7 @@ def test_align_uses_previous_value_only():
 
 def test_apply_corrections_replaces_and_guards_old_value():
     import pytest
-    from pipeline.clean import apply_corrections
+    from pipeline.data.clean import apply_corrections
     idx = pd.to_datetime(["2008-03-24", "2008-03-25"])
     df = pd.DataFrame({("Volume", "IWM"): [90.0, 1.0]}, index=idx)
     fix = pd.DataFrame({"fund": ["IWM"], "date": ["2008-03-25"], "field": ["Volume"], "old_value": [1], "new_value": [70]})

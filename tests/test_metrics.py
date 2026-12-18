@@ -2,8 +2,8 @@
 import numpy as np
 from scipy.stats import multivariate_normal
 
-from pipeline.baselines import _normalize, ewma_covs, historical_cov
-from pipeline.metrics import dm_test, frobenius_gap, gaussian_nll
+from pipeline.modeling.baselines import _normalize, ewma_covs, historical_cov
+from pipeline.evaluation.metrics import dm_test, frobenius_gap, gaussian_nll
 
 
 def test_gaussian_nll_matches_scipy():
@@ -41,7 +41,7 @@ def test_normalize_unit_diagonal_and_dm_sign():
 
 def test_monthly_variance_matches_long_run_formula_and_handles_p_equal_1():
     import pandas as pd
-    from pipeline.baselines import monthly_variance
+    from pipeline.modeling.baselines import monthly_variance
     H = 21
     params = pd.DataFrame({"mu": [0.0, 0.0], "omega": [0.02, 0.01], "alpha": [0.1, 0.1], "beta": [0.85, 0.9]})
     eps, sig = np.array([[1.5, 0.5]]), np.array([[1.2, 0.8]])

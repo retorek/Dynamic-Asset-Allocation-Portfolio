@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import yfinance as yf
 
-from pipeline.clean import FIELDS
+from pipeline.data.clean import FIELDS
 from pipeline.config import eda_dir, load_config, raw_dir, results_dir
 from pipeline.plotstyle import apply_style, save
 

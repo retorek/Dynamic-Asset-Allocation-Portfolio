@@ -95,7 +95,7 @@ recorded in `results/flags.csv`.
 
 Corrections happen **only** through `results/volume_corrections.csv`, edited by hand by the project team: each row
 gives fund, date, field, old value, new value, source, method and reason, and must match the raw value it
-replaces, or cleaning stops. `python -m pipeline.diagnostics` only reports and proposes corrections
+replaces, or cleaning stops. `python -m pipeline.data.diagnostics` only reports and proposes corrections
 (in `results/volume_corrections_proposed.csv`); it never changes data.
 
 ## Method notes
@@ -141,16 +141,16 @@ Run from the project root, one step at a time:
 | Step | Command | Notes |
 |---|---|---|
 | 0 | `python -m pipeline.environment` | library versions → `results/environment.json` |
-| 1 | `python -m pipeline.download` | needs internet; refuses to run if `data/raw/funds.parquet` exists (frozen snapshot) |
-| 2 | `python -m pipeline.clean` | missing-days report, then cleaning: applies `results/volume_corrections.csv` and the `missing_days_rule` (`ffill2`) |
-| 3 | `python -m pipeline.features` | |
-| 4 | `python -m pipeline.examples` | |
-| 5 | `python -m pipeline.splits` | |
-| 6 | `python -m pipeline.eda` | dates ≤ `val_end` only |
-| 7a | `python -m pipeline.baselines` | train + validation forecasts (DCC-GARCH takes ~20 s) |
-| 7b | `python -m pipeline.metrics` | validation scores and Diebold–Mariano tests |
-| 8 | `python -m pipeline.backtest` | validation period only |
-| — | `python -m pipeline.diagnostics` | report-only data checks; never changes data or `results/volume_corrections.csv`. The IWM cross-check needs the Stooq file (below) |
+| 1 | `python -m pipeline.data.download` | needs internet; refuses to run if `data/raw/funds.parquet` exists (frozen snapshot) |
+| 2 | `python -m pipeline.data.clean` | missing-days report, then cleaning: applies `results/volume_corrections.csv` and the `missing_days_rule` (`ffill2`) |
+| 3 | `python -m pipeline.data.features` | |
+| 4 | `python -m pipeline.data.examples` | |
+| 5 | `python -m pipeline.data.splits` | |
+| 6 | `python -m pipeline.data.eda` | dates ≤ `val_end` only |
+| 7a | `python -m pipeline.modeling.baselines` | train + validation forecasts (DCC-GARCH takes ~20 s) |
+| 7b | `python -m pipeline.evaluation.metrics` | validation scores and Diebold–Mariano tests |
+| 8 | `python -m pipeline.evaluation.backtest` | validation period only |
+| — | `python -m pipeline.data.diagnostics` | report-only data checks; never changes data or `results/volume_corrections.csv`. The IWM cross-check needs the Stooq file (below) |
 
 Tests (no internet needed):
 
@@ -172,7 +172,7 @@ Without it, the diagnostics skip the IWM cross-check; the rest of the pipeline d
 - `data/` — raw snapshot (`data/raw/`, frozen), cleaned data, arrays, forecasts (git-ignored).
 - `data/external/` — second-source files downloaded by hand, one dated folder each (git-ignored).
 - `results/` — small tables and figures (tracked); exploratory analysis in `results/eda/`.
-- `src/pipeline/` — one module per step, run with `python -m pipeline.<module>`.
+- `src/pipeline/` — one module per step, grouped by phase and run with `python -m pipeline.<phase>.<module>`: `data/` (download, clean, features, examples, splits, eda, diagnostics), `modeling/` (baselines, model), `training/` (train), `evaluation/` (metrics, backtest). `config.py`, `plotstyle.py` and `environment.py` are shared.
 - `tests/` — pytest tests on small synthetic data; no internet needed.
 - `notebooks/` — one-off exploration only, never pipeline code.
 

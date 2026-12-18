@@ -11,8 +11,8 @@ from scipy.optimize import minimize
 from sklearn.covariance import LedoitWolf
 
 from pipeline.config import clean_dir, forecast_dir, load_config, results_dir
-from pipeline.examples import load_feature_dates
-from pipeline.metrics import gaussian_nll, labels
+from pipeline.data.examples import load_feature_dates
+from pipeline.evaluation.metrics import gaussian_nll, labels
 
 JITTER = 1e-6  # added to the diagonal only if a historical forecast is not positive definite
 

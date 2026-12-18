@@ -2,8 +2,8 @@
 import numpy as np
 import pandas as pd
 
-from pipeline.examples import example_table, get_example
-from pipeline.features import returns
+from pipeline.data.examples import example_table, get_example
+from pipeline.data.features import returns
 
 L, H, N, F = 5, 3, 2, 4
 

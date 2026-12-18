@@ -7,7 +7,7 @@ import pandas as pd
 from scipy.optimize import minimize
 
 from pipeline.config import TRADING_DAYS_PER_YEAR as YEAR, clean_dir, eda_dir, forecast_dir, load_config, results_dir
-from pipeline.examples import load_feature_dates
+from pipeline.data.examples import load_feature_dates
 from pipeline.plotstyle import SERIES, apply_style, save
 
 FORECAST_METHODS = ["historical", "ewma", "ledoit_wolf", "dcc_garch"]

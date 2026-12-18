@@ -7,7 +7,7 @@ import pandas as pd
 from statsmodels.tsa.stattools import acf
 
 from pipeline.config import TRADING_DAYS_PER_YEAR as YEAR, clean_dir, eda_dir, load_config
-from pipeline.examples import load_feature_dates
+from pipeline.data.examples import load_feature_dates
 from pipeline.plotstyle import DIVERGING, INK_SECONDARY, MUTED, SERIES, apply_style, save
 
 VOL_TICKERS = ["SPY", "TLT", "GLD", "USO"]

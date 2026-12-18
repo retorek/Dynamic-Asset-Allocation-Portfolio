@@ -1,7 +1,7 @@
 """Diagnostics only: volume errors, Stooq cross-check, USO split, GARCH variants.
 
 Report-only: nothing here changes data/raw, data/clean or results/volume_corrections.csv
-(the team edits that file by hand). Run: python -m pipeline.diagnostics
+(the team edits that file by hand). Run: python -m pipeline.data.diagnostics
 """
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ import pandas as pd
 from arch import arch_model
 
 from pipeline.config import PROJECT_ROOT, clean_dir, load_config, raw_dir, results_dir
-from pipeline.examples import load_feature_dates
+from pipeline.data.examples import load_feature_dates
 
 VOLUME_WINDOW = 63          # median of the previous 63 trading days
 LOW_RATIO, HIGH_RATIO = 0.05, 20.0
