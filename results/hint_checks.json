@@ -1,0 +1,28 @@
+{
+  "shape": [
+    4859,
+    3,
+    20,
+    20
+  ],
+  "rows_match_features": true,
+  "dtype": "float64",
+  "nan_rows": 62,
+  "max_asymmetry": 0.0,
+  "min_eigenvalue": 5.88871579482221e-05,
+  "no_look_ahead_spot_check": true,
+  "slow_vs_medium_relative_frobenius_first_year": {
+    "mean": 0.4185215805227293,
+    "max": 0.766134806266826
+  },
+  "mean_daily_vol_pct_2008 (fast, medium, slow)": [
+    2.2068,
+    2.1639,
+    1.5725
+  ],
+  "mean_daily_vol_pct_2016_2019 (fast, medium, slow)": [
+    0.8341,
+    0.8719,
+    0.9319
+  ]
+}
