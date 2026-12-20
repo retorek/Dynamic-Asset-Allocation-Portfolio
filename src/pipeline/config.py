@@ -37,6 +37,11 @@ def forecast_dir() -> Path:
     return _ensure(PROJECT_ROOT / "data" / "forecasts")
 
 
+def checkpoint_dir() -> Path:
+    """Saved model weights (large, git-ignored)."""
+    return _ensure(PROJECT_ROOT / "data" / "checkpoints")
+
+
 def results_dir() -> Path:
     """Small tracked tables and figures used in the reports."""
     return _ensure(PROJECT_ROOT / "results")

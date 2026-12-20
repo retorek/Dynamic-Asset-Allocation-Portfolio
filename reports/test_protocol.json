@@ -1,0 +1,17 @@
+{
+ "frozen_at": "2026-12-20T05:57:51",
+ "selection_rule": "variant replaces gate50 only if its 3-seed mean best-val NLL < 13.224 (gate50 mean 13.324 minus 0.1); none did (best prof16 13.265)",
+ "final_model": "EWMA-correction, gate starts 0.5 trainable, dropout 0.25, width 32, ff 64, wd 0.1, profile 8, relation layers 1; mean of seeds 42,43,44, no seed picking",
+ "comparison_models": "full-table Transformer (combo setting) seeds 42,43,44; historical, ewma (lambda by train NLL), ledoit_wolf, dcc_garch (fit on train only); equal weight reference",
+ "test_period": "day t from 2020-01-01; scored once, nothing changed afterwards",
+ "scenarios": "VIX on day t: calm <20, elevated 20-30, crisis >30; plus calendar year of t",
+ "backtest": "rebalance every 21 trading days from first test day, long-only, fully invested, no max weight, trading cost 0, min-variance",
+ "checkpoint_sha256_16": {
+  "gate50_s42": "9ec217eaee58bb5d",
+  "gate50_s43": "b024a9e9b1ef4ca3",
+  "gate50_s44": "8326c61f9303261f",
+  "combo_s42": "b0d41e113dbfc481",
+  "combo_s43": "967ed8b15a07e8f6",
+  "combo_s44": "454114aa0b14d81f"
+ }
+}

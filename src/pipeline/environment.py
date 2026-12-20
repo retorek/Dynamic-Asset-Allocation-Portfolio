@@ -16,6 +16,7 @@ LIBRARIES = {
     "scikit-learn": "sklearn",
     "arch": "arch",
     "statsmodels": "statsmodels",
+    "torch": "torch",
     "matplotlib": "matplotlib",
     "pyyaml": "yaml",
     "pytest": "pytest",

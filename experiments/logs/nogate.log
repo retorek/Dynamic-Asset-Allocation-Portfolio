@@ -1,0 +1,99 @@
+device: cuda | files in dynamic_asset_allocation
+2007-04-11 to 2019-12-31 | 3205 rows
+dates dropped (gap longer than 2 days): 0
+moves above 0.25 (kept): 0
+features (3142, 20, 11) 2007-07-11 to 2019-12-31
+{'train': 2053, 'validation': 985, 'gap': 21}
+DCC a=0.0131 b=0.9746 a+b=0.9876
+EWMA training NLL: {0.94: np.float64(29.162), 0.97: np.float64(22.603)} -> lambda 0.97
+103,114 learned numbers
+=== ewmacorr seed 42: validation NLL at init 15.165 (EWMA alone 15.165)
+seed 42 epoch   1  train   21.886  validation   14.271  gate 0.00
+seed 42 epoch   2  train   20.496  validation   14.391  gate 0.00
+seed 42 epoch   3  train   20.252  validation   14.126  gate 0.00
+seed 42 epoch   4  train   20.013  validation   14.211  gate 0.00
+seed 42 epoch   5  train   19.800  validation   14.241  gate 0.00
+seed 42 epoch   6  train   19.660  validation   14.159  gate 0.00
+seed 42 epoch   7  train   19.543  validation   14.119  gate 0.00
+seed 42 epoch   8  train   19.443  validation   14.160  gate 0.00
+seed 42 epoch   9  train   19.353  validation   14.049  gate 0.00
+seed 42 epoch  10  train   19.320  validation   13.978  gate 0.00
+seed 42 epoch  11  train   19.335  validation   14.300  gate 0.00
+seed 42 epoch  12  train   19.236  validation   14.047  gate 0.00
+seed 42 epoch  13  train   19.224  validation   14.027  gate 0.00
+seed 42 epoch  14  train   19.173  validation   13.991  gate 0.00
+seed 42 epoch  15  train   19.118  validation   14.055  gate 0.00
+seed 42 epoch  16  train   19.095  validation   14.032  gate 0.00
+seed 42 epoch  17  train   19.061  validation   14.009  gate 0.00
+seed 42 epoch  18  train   19.002  validation   14.018  gate 0.00
+seed 42 epoch  19  train   19.004  validation   14.022  gate 0.00
+seed 42 epoch  20  train   18.963  validation   14.015  gate 0.00
+=== ewmacorr seed 43: validation NLL at init 15.165 (EWMA alone 15.165)
+seed 43 epoch   1  train   21.881  validation   14.256  gate 0.00
+seed 43 epoch   2  train   20.582  validation   14.240  gate 0.00
+seed 43 epoch   3  train   20.259  validation   14.191  gate 0.00
+seed 43 epoch   4  train   20.049  validation   14.179  gate 0.00
+seed 43 epoch   5  train   19.907  validation   14.267  gate 0.00
+seed 43 epoch   6  train   19.797  validation   14.211  gate 0.00
+seed 43 epoch   7  train   19.675  validation   14.159  gate 0.00
+seed 43 epoch   8  train   19.606  validation   14.090  gate 0.00
+seed 43 epoch   9  train   19.502  validation   14.118  gate 0.00
+seed 43 epoch  10  train   19.405  validation   14.018  gate 0.00
+seed 43 epoch  11  train   19.330  validation   14.328  gate 0.00
+seed 43 epoch  12  train   19.282  validation   14.046  gate 0.00
+seed 43 epoch  13  train   19.201  validation   14.043  gate 0.00
+seed 43 epoch  14  train   19.158  validation   14.017  gate 0.00
+seed 43 epoch  15  train   19.104  validation   14.110  gate 0.00
+seed 43 epoch  16  train   19.062  validation   14.027  gate 0.00
+seed 43 epoch  17  train   19.076  validation   14.039  gate 0.00
+seed 43 epoch  18  train   19.036  validation   14.044  gate 0.00
+seed 43 epoch  19  train   18.997  validation   14.052  gate 0.00
+seed 43 epoch  20  train   18.989  validation   14.015  gate 0.00
+seed 43 epoch  21  train   18.972  validation   14.089  gate 0.00
+seed 43 epoch  22  train   18.967  validation   14.092  gate 0.00
+seed 43 epoch  23  train   18.935  validation   14.058  gate 0.00
+seed 43 epoch  24  train   18.920  validation   14.151  gate 0.00
+seed 43 epoch  25  train   18.924  validation   14.100  gate 0.00
+seed 43 epoch  26  train   18.889  validation   14.084  gate 0.00
+seed 43 epoch  27  train   18.890  validation   14.079  gate 0.00
+seed 43 epoch  28  train   18.874  validation   14.094  gate 0.00
+seed 43 epoch  29  train   18.871  validation   14.045  gate 0.00
+seed 43 epoch  30  train   18.851  validation   14.120  gate 0.00
+=== ewmacorr seed 44: validation NLL at init 15.165 (EWMA alone 15.165)
+seed 44 epoch   1  train   21.798  validation   14.420  gate 0.00
+seed 44 epoch   2  train   20.617  validation   14.093  gate 0.00
+seed 44 epoch   3  train   20.279  validation   14.365  gate 0.00
+seed 44 epoch   4  train   20.067  validation   14.108  gate 0.00
+seed 44 epoch   5  train   19.892  validation   14.127  gate 0.00
+seed 44 epoch   6  train   19.715  validation   14.403  gate 0.00
+seed 44 epoch   7  train   19.579  validation   14.129  gate 0.00
+seed 44 epoch   8  train   19.446  validation   14.068  gate 0.00
+seed 44 epoch   9  train   19.366  validation   14.113  gate 0.00
+seed 44 epoch  10  train   19.291  validation   14.134  gate 0.00
+seed 44 epoch  11  train   19.230  validation   14.180  gate 0.00
+seed 44 epoch  12  train   19.237  validation   14.300  gate 0.00
+seed 44 epoch  13  train   19.205  validation   14.136  gate 0.00
+seed 44 epoch  14  train   19.161  validation   14.083  gate 0.00
+seed 44 epoch  15  train   19.124  validation   14.177  gate 0.00
+seed 44 epoch  16  train   19.121  validation   14.150  gate 0.00
+seed 44 epoch  17  train   19.096  validation   14.227  gate 0.00
+seed 44 epoch  18  train   19.044  validation   14.204  gate 0.00
+               nll  frobenius
+dcc_garch   13.867      9.502
+nogate_s42  13.978     10.758
+nogate_s43  14.015     10.390
+nogate_s44  14.068     11.339
+ewma        15.165      8.735
+     loss      model        vs  mean_diff       t      p
+      nll nogate_s42      ewma    -1.1863 -4.2837 0.0000
+      nll nogate_s42 dcc_garch     0.1119  0.8746 0.3818
+      nll nogate_s43      ewma    -1.1502 -4.2656 0.0000
+      nll nogate_s43 dcc_garch     0.1480  1.0578 0.2901
+      nll nogate_s44      ewma    -1.0970 -3.8817 0.0001
+      nll nogate_s44 dcc_garch     0.2013  1.5095 0.1312
+frobenius nogate_s42      ewma     2.0231  4.2419 0.0000
+frobenius nogate_s42 dcc_garch     1.2560  2.4485 0.0143
+frobenius nogate_s43      ewma     1.6547  4.1857 0.0000
+frobenius nogate_s43 dcc_garch     0.8875  2.1102 0.0348
+frobenius nogate_s44      ewma     2.6038  3.9766 0.0001
+frobenius nogate_s44 dcc_garch     1.8366  2.7659 0.0057

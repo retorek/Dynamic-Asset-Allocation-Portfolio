@@ -1,0 +1,30 @@
+device: cuda | files in dynamic_asset_allocation
+2007-04-11 to 2019-12-31 | 3205 rows
+dates dropped (gap longer than 2 days): 0
+moves above 0.25 (kept): 0
+features (3142, 20, 11) 2007-07-11 to 2019-12-31
+{'train': 2053, 'validation': 985, 'gap': 21}
+DCC a=0.0131 b=0.9746 a+b=0.9876
+EWMA training NLL: {0.94: np.float64(29.162), 0.97: np.float64(22.603)} -> lambda 0.97
+103,114 learned numbers
+                    nll  frobenius
+dcc_garch        13.867      9.502
+transformer_s43  14.053      8.819
+transformer_s44  14.161      8.684
+transformer_s42  14.163      8.518
+ewma             15.165      8.735
+ledoit_wolf      16.820      9.074
+historical       16.952      9.507
+     loss          method  mean_diff_vs_dcc  t_stat  p_value
+      nll      historical            3.0854  6.0221   0.0000
+      nll            ewma            1.2982  3.3949   0.0007
+      nll     ledoit_wolf            2.9533 15.8445   0.0000
+      nll transformer_s42            0.2966  2.1634   0.0305
+      nll transformer_s43            0.1867  1.7072   0.0878
+      nll transformer_s44            0.2941  2.6903   0.0071
+frobenius      historical            0.0051  0.0102   0.9918
+frobenius            ewma           -0.7671 -2.4561   0.0140
+frobenius     ledoit_wolf           -0.4282 -0.8923   0.3722
+frobenius transformer_s42           -0.9837 -3.4825   0.0005
+frobenius transformer_s43           -0.6834 -2.6702   0.0076
+frobenius transformer_s44           -0.8178 -3.0595   0.0022

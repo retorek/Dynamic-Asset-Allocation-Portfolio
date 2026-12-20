@@ -18,3 +18,20 @@ log_floor: 1.0e-8
 trading_cost: 0.0
 dm_max_lags: 20
 seed: 42
+model:                         # step 10: sizes of the Transformer (starting values, tuned later on validation data)
+  width: 64
+  heads: 4
+  time_layers: 2
+  relation_layers: 1
+  feed_forward: 128
+  profile_size: 8
+  dropout: 0.1
+  init_swing: 1.0              # daily volatility (%) the model starts from
+train:                         # step 11: training loop (starting values)
+  lr: 0.001
+  weight_decay: 0.01
+  batch_size: 64
+  max_epochs: 100
+  patience: 10                 # stop after this many epochs without a better validation loss
+  warmup_steps: 100
+  grad_clip: 1.0

@@ -1,0 +1,6 @@
+{
+ "best_val_nll": 14.611644689752127,
+ "best_epoch": 31,
+ "epochs_run": 41,
+ "seconds": 100
+}

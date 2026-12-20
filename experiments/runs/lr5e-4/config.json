@@ -1,0 +1,22 @@
+{
+ "seed": 42,
+ "model": {
+  "width": 64,
+  "heads": 4,
+  "time_layers": 2,
+  "relation_layers": 1,
+  "feed_forward": 128,
+  "profile_size": 8,
+  "dropout": 0.1,
+  "init_swing": 1.0
+ },
+ "train": {
+  "lr": 0.0005,
+  "weight_decay": 0.01,
+  "batch_size": 64,
+  "max_epochs": 100,
+  "patience": 10,
+  "warmup_steps": 100,
+  "grad_clip": 1.0
+ }
+}
