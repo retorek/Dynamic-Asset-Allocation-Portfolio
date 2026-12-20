@@ -14,7 +14,7 @@ feature_groups:                # for the feature-group check (Step 8)
   base: [log_ret, swing_5, hl_range, ret_21, rel_volume, log_vix, vix_change_21]
   correlation: [corr_spy_63, corr_tlt_63, avg_corr_63]
   stress: [down_vol_21, vix_slope, credit_21]
-feature_set: [base, correlation, stress]   # groups the model reads (Step 8 compares sets)
+feature_set: [base, correlation]   # groups the model reads (Step 8 compares sets)
 hint_lambdas: [0.83, 0.955, 0.996]   # EWMA memory of about 5, 21 and 252 days (1 week, 1 month, 1 year)
 ewma_baseline_lambdas: [0.94, 0.97]
 extreme_move_threshold: 0.25

@@ -5,6 +5,7 @@ Units everywhere: simple daily returns in %, so risk tables are daily variances 
 import copy
 import json
 import math
+import sys
 import time
 
 import numpy as np
@@ -220,8 +221,11 @@ def initial_loss_terms(cfg: dict, data: dict, seed: int) -> dict:
     return {"nll": nll, "portfolio_term": term, "ratio_nll_over_term": nll / term}
 
 
-def main() -> None:
+def main(tag: str = "v2") -> None:
+    """tag v2 = the configured model; tag gru = the same settings with the GRU time reader (comparison)."""
     cfg = load_config()
+    if tag == "gru":
+        cfg["model"]["time_reader"] = "gru"
     tcfg = cfg["train"]
     if tcfg["device"] == "cuda" and not torch.cuda.is_available():
         raise SystemExit("train.device is cuda but CUDA is not available (run from WSL, see the task file Step 0)")
@@ -231,13 +235,13 @@ def main() -> None:
     runs = []
     for k in range(tcfg["n_seeds"]):
         seed = cfg["seed"] + k
-        run = train_one(cfg, data, seed, checkpoint_dir() / f"transformer_v2_seed{seed}.pt")
+        run = train_one(cfg, data, seed, checkpoint_dir() / f"transformer_{tag}_seed{seed}.pt")
         run["scores"] = val_scores(cfg, data, run["tables"]["val"])
         runs.append(run)
         print(f"seed {seed}: {run['scores']}  best epoch {run['best']['epoch']}  {run['seconds']} s")
     ensemble = {k: np.mean([r["tables"][k] for r in runs], axis=0) for k in ("train", "val")}
-    np.save(forecast_dir() / "transformer_v2.npy", np.concatenate([ensemble["train"], ensemble["val"]]))
-    pd.concat([r["log"].assign(seed=r["seed"]) for r in runs]).to_csv(results_dir() / "train_log_v2.csv", index=False)
+    np.save(forecast_dir() / f"transformer_{tag}.npy", np.concatenate([ensemble["train"], ensemble["val"]]))
+    pd.concat([r["log"].assign(seed=r["seed"]) for r in runs]).to_csv(results_dir() / f"train_log_{tag}.csv", index=False)
     nlls = [r["scores"]["val_nll"] for r in runs]
     summary = {"initial_loss_terms": init, "n_parameters": runs[0]["n_parameters"],
                "seeds": {r["seed"]: {**r["scores"], "best_epoch": r["best"]["epoch"],
@@ -245,9 +249,9 @@ def main() -> None:
                                      "seconds_per_epoch": round(r["seconds"] / len(r["log"]), 2)} for r in runs},
                "val_nll_mean": float(np.mean(nlls)), "val_nll_std_across_seeds": float(np.std(nlls)),
                "ensemble": val_scores(cfg, data, ensemble["val"])}
-    (results_dir() / "train_checks_v2.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (results_dir() / f"train_checks_{tag}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:])
