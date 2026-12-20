@@ -60,6 +60,7 @@ search:                        # Step 9
   dropout: [0.1, 0.25, 0.4]
   lr: [0.0003, 0.001, 0.003]
   weight_decay: [0.01, 0.1]
+  portfolio_weights: [0.0, 25.0, 250.0]   # lambda grid: the term is about 10% / 50% of the loss on the trained model (Step 7 report)
   prune_epoch: 8               # prune a trial worse than the median trial at this epoch
   top_k: 5                     # best trials rerun with several seeds
   rerun_seeds: 3
