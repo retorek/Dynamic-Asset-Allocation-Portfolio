@@ -16,6 +16,12 @@ def load_config(path: str | Path = "config.yaml") -> dict:
         return yaml.safe_load(f)
 
 
+def used_features(cfg: dict) -> list[str]:
+    """Features of the chosen groups, in the fixed feature order (the saved arrays always hold all of them)."""
+    chosen = {name for group in cfg["feature_set"] for name in cfg["feature_groups"][group]}
+    return [name for name in cfg["features"] if name in chosen]
+
+
 def _ensure(path: Path) -> Path:
     """Create a folder on first use so no step fails on a fresh checkout."""
     path.mkdir(parents=True, exist_ok=True)

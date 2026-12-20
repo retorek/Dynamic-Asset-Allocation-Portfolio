@@ -51,6 +51,25 @@ def equal_weights(n: int) -> np.ndarray:
     return np.full(n, 1 / n)
 
 
+def rule_solvers(cfg: dict) -> dict:
+    """The two weight rules by name, with the caps taken from the config."""
+    pf = cfg["portfolio"]
+    group_idx = [cfg["tickers"].index(t) for t in pf["bond_group"]]
+    return {"uncapped": min_variance_weights,
+            "capped": lambda S: min_variance_weights_capped(S, pf["max_weight"], group_idx, pf["bond_group_max"])}
+
+
+def validation_portfolio_vols(sigma_by_i: dict[int, np.ndarray], R: np.ndarray, dates: pd.DatetimeIndex, cfg: dict) -> dict:
+    """Realized annual volatility (%) of the monthly min-variance portfolio on validation years, for both rules."""
+    start = dates[dates > pd.Timestamp(cfg["train_end"])][0]
+    reb = rebalance_positions(dates, start, pd.Timestamp(cfg["val_end"]), cfg["horizon"])
+    vols = {}
+    for rule, solve in rule_solvers(cfg).items():
+        out = run_backtest(np.stack([solve(sigma_by_i[i]) for i in reb]), R, reb, cfg["horizon"], cfg["trading_cost"])
+        vols[rule] = float(out["daily"].std() * np.sqrt(YEAR))
+    return vols
+
+
 def run_backtest(weights_on_dates: np.ndarray, returns_pct: np.ndarray, rebalance_idx: np.ndarray,
                  horizon: int, trading_cost: float) -> dict:
     """Buy and hold between rebalancing days; weights drift with prices.
@@ -118,8 +137,7 @@ def main() -> None:
     irx = pd.read_parquet(clean_dir() / "irx.parquet").iloc[:, 0].reindex(dates)
     rf_pct = irx / YEAR                                      # annual % -> daily %, same units as returns
 
-    solvers = {"uncapped": min_variance_weights,
-               "capped": lambda S: min_variance_weights_capped(S, pf["max_weight"], group_idx, pf["bond_group_max"])}
+    solvers = rule_solvers(cfg)
     daily, summary, wrows, checks = {}, [], [], {"n_rebalances": len(reb), "first_rebalance": str(dates[reb[0]].date()),
                                                  "last_rebalance": str(dates[reb[-1]].date())}
     for rule in RULES:

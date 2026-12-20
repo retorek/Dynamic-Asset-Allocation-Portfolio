@@ -2,17 +2,17 @@
 import numpy as np
 import torch
 
-from pipeline.config import load_config
+from pipeline.config import load_config, used_features
 from pipeline.evaluation.metrics import gaussian_nll as numpy_nll
 from pipeline.modeling.model import build_model
-from pipeline.training.train import fit, gaussian_nll
+from pipeline.training.train import fit, gaussian_nll, rescale_volatility
 
 
 def fake_inputs(cfg: dict, batch: int = 3):
     """Random window and positive-definite EWMA tables at each speed."""
     n, s = len(cfg["tickers"]), len(cfg["hint_lambdas"])
     a = torch.randn(batch, s, n, n, dtype=torch.float64)
-    return torch.randn(batch, n, cfg["lookback"], len(cfg["features"])), a @ a.transpose(2, 3) / n + torch.eye(n, dtype=torch.float64)
+    return torch.randn(batch, n, cfg["lookback"], len(used_features(cfg))), a @ a.transpose(2, 3) / n + torch.eye(n, dtype=torch.float64)
 
 
 def test_table_is_valid_and_loss_matches_numpy():
@@ -51,3 +51,16 @@ def test_funds_are_interchangeable_and_zero_bias_ignores_correlation_hint():
     assert (model(x, other) - out).abs().max() < 1e-6          # hint bias starts at zero
     model.hint_weights.data.fill_(1.0)
     assert (model(x, other) - model(x, hints)).abs().max() > 1e-6   # and the model can learn to use it
+
+
+def test_rescale_matches_scaling_the_raw_features():
+    used = ["log_ret", "swing_5", "log_vix", "rel_volume"]    # return-like, logged vol, logged vix, unchanged
+    mean, std = torch.tensor([0.1, -4.0, 3.0, 0.2]), torch.tensor([2.0, 0.7, 0.4, 0.5])
+    raw = torch.tensor([0.5, -3.0, 3.2, 0.9]).expand(2, 3, 5, 4)
+    k = torch.tensor([2.0, 0.5], dtype=torch.float64)
+    x, hints, y = rescale_volatility((raw - mean) / std, torch.ones(2, 3, 3, 3, dtype=torch.float64),
+                                     torch.ones(2, 4, 3, dtype=torch.float64), k, (mean, std), used)
+    for e in range(2):
+        want = torch.tensor([0.5 * k[e], -3.0 + torch.log(k[e]), 3.2 + torch.log(k[e]), 0.9]).float()
+        assert torch.allclose(x[e, 0, 0], (want - mean) / std, atol=1e-5)
+    assert torch.allclose(hints[:, 0, 0, 0], k ** 2) and torch.allclose(y[:, 0, 0], k)

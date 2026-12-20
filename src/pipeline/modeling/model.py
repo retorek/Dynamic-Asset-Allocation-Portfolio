@@ -5,6 +5,12 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from pipeline.config import used_features
+
+# The inference fast path returns NaN on CUDA once the attention bias is non-zero; the normal path is exact.
+if hasattr(torch.backends, "mha"):   # older torch (the CPU test environment) has no switch
+    torch.backends.mha.set_fastpath_enabled(False)
+
 
 def position_pattern(length: int, width: int) -> torch.Tensor:
     """Fixed sine/cosine pattern that tells the model how long ago each position was (nothing learned)."""
@@ -99,7 +105,7 @@ class RiskTableModel(nn.Module):
 def build_model(cfg: dict) -> RiskTableModel:
     """Every size comes from config.yaml, so nothing is hard-coded here."""
     m = cfg["model"]
-    return RiskTableModel(len(cfg["tickers"]), len(cfg["features"]), cfg["lookback"], len(cfg["hint_lambdas"]),
+    return RiskTableModel(len(cfg["tickers"]), len(used_features(cfg)), cfg["lookback"], len(cfg["hint_lambdas"]),
                           m["width"], m["heads"], m["time_layers"], m["relation_layers"], m["feed_forward"],
                           m["profile_size"], m["dropout"], m["init_swing"], m["patch_len"], m["time_reader"],
                           m["fund_identity"])
