@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from pipeline.evaluation.backtest import min_variance_weights, rebalance_positions, run_backtest
+from pipeline.evaluation.backtest import min_variance_weights, min_variance_weights_capped, rebalance_positions, run_backtest
 
 
 def test_diagonal_min_variance_is_inverse_variance():
@@ -26,3 +26,10 @@ def test_rebalance_positions_leave_full_holding_period():
     dates = pd.bdate_range("2016-01-01", periods=50)
     pos = rebalance_positions(dates, dates[0], dates[-1], 10)
     assert pos[0] == 0 and (np.diff(pos) == 10).all() and pos[-1] + 10 <= 49
+
+
+def test_capped_weights_respect_limits():
+    var = np.array([0.1, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])   # fund 0 and 1 are the bond group; fund 0 is very safe
+    w = min_variance_weights_capped(np.diag(var), max_weight=0.3, group_idx=[0, 1], group_max=0.35)
+    assert np.isclose(w.sum(), 1) and (w >= 0).all() and w.max() <= 0.3 + 1e-6
+    assert w[[0, 1]].sum() <= 0.35 + 1e-6 and w[0] > 0.25      # the safe fund is held up to the cap

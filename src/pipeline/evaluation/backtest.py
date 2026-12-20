@@ -10,7 +10,8 @@ from pipeline.config import TRADING_DAYS_PER_YEAR as YEAR, clean_dir, eda_dir, f
 from pipeline.data.examples import load_feature_dates
 from pipeline.plotstyle import SERIES, apply_style, save
 
-FORECAST_METHODS = ["historical", "ewma", "ledoit_wolf", "dcc_garch"]
+FORECAST_METHODS = ["historical", "ewma", "ledoit_wolf", "dcc_garch", "mhex"]
+RULES = ["uncapped", "capped"]
 
 
 def rebalance_positions(dates: pd.DatetimeIndex, start: pd.Timestamp, end: pd.Timestamp, horizon: int) -> np.ndarray:
@@ -30,6 +31,19 @@ def min_variance_weights(sigma: np.ndarray) -> np.ndarray:
         raise RuntimeError(f"min-variance optimization failed: {res.message}")
     w = np.clip(res.x, 0, None)
     return w / w.sum()
+
+
+def min_variance_weights_capped(sigma: np.ndarray, max_weight: float, group_idx: list[int], group_max: float) -> np.ndarray:
+    """Min-variance with a cap per fund and on the bond group, so one fund or one asset class cannot dominate."""
+    n = len(sigma)
+    res = minimize(lambda w: w @ sigma @ w, np.full(n, 1 / n), jac=lambda w: 2 * sigma @ w, method="SLSQP",
+                   bounds=[(0, max_weight)] * n,
+                   constraints=[{"type": "eq", "fun": lambda w: w.sum() - 1},
+                                {"type": "ineq", "fun": lambda w: group_max - w[group_idx].sum()}],
+                   options={"ftol": 1e-12, "maxiter": 1000})
+    if not res.success:
+        raise RuntimeError(f"capped min-variance optimization failed: {res.message}")
+    return np.clip(res.x, 0, max_weight)   # round-off only: the solver keeps bounds to ~1e-12
 
 
 def equal_weights(n: int) -> np.ndarray:
@@ -92,7 +106,8 @@ def plot_wealth(daily: pd.DataFrame, path) -> None:
 
 def main() -> None:
     cfg = load_config()
-    H = cfg["horizon"]
+    H, tickers, pf = cfg["horizon"], cfg["tickers"], cfg["portfolio"]
+    group_idx = [tickers.index(t) for t in pf["bond_group"]]
     R = np.load(clean_dir() / "returns_pct.npy")
     dates = load_feature_dates()
     index = pd.read_csv(forecast_dir() / "index.csv")
@@ -103,33 +118,36 @@ def main() -> None:
     irx = pd.read_parquet(clean_dir() / "irx.parquet").iloc[:, 0].reindex(dates)
     rf_pct = irx / YEAR                                      # annual % -> daily %, same units as returns
 
-    weights = {m: np.stack([min_variance_weights(np.load(forecast_dir() / f"{m}.npy", mmap_mode="r")[row_of[i]])
-                            for i in reb]) for m in FORECAST_METHODS}
-    weights["equal_weight"] = np.tile(equal_weights(R.shape[1]), (len(reb), 1))
-
-    daily, summary, wrows = {}, {}, []
-    for name, W in weights.items():
-        out = run_backtest(W, R, reb, H, cfg["trading_cost"])
-        s = pd.Series(out["daily"], index=dates[out["days"]])
-        daily[name] = s
-        summary[name] = summarize(s, rf_pct.iloc[out["days"]].set_axis(s.index), out["turnovers"], W)
-        for k, i in enumerate(reb):
-            wrows.append({"portfolio": name, "date": dates[i].date(), **dict(zip(cfg["tickers"], W[k].round(6)))})
+    solvers = {"uncapped": min_variance_weights,
+               "capped": lambda S: min_variance_weights_capped(S, pf["max_weight"], group_idx, pf["bond_group_max"])}
+    daily, summary, wrows, checks = {}, [], [], {"n_rebalances": len(reb), "first_rebalance": str(dates[reb[0]].date()),
+                                                 "last_rebalance": str(dates[reb[-1]].date())}
+    for rule in RULES:
+        weights = {m: np.stack([solvers[rule](np.load(forecast_dir() / f"{m}.npy", mmap_mode="r")[row_of[i]])
+                                for i in reb]) for m in FORECAST_METHODS}
+        weights["equal_weight"] = np.tile(equal_weights(R.shape[1]), (len(reb), 1))
+        for name, W in weights.items():
+            out = run_backtest(W, R, reb, H, cfg["trading_cost"])
+            s = pd.Series(out["daily"], index=dates[out["days"]])
+            daily[f"{name}|{rule}"] = s
+            summary.append({"portfolio": name, "rule": rule, **summarize(s, rf_pct.iloc[out["days"]].set_axis(s.index), out["turnovers"], W)})
+            for k, i in enumerate(reb):
+                wrows.append({"portfolio": name, "rule": rule, "date": dates[i].date(), **dict(zip(tickers, W[k].round(6)))})
+        checks[rule] = {"weights_sum_max_error": float(max(np.abs(W.sum(axis=1) - 1).max() for W in weights.values())),
+                        "min_weight": float(min(W.min() for W in weights.values())),
+                        "max_weight": float(max(W.max() for W in weights.values())),
+                        "max_bond_group_weight": float(max(W[:, group_idx].sum(axis=1).max() for W in weights.values()))}
     daily = pd.DataFrame(daily)
     daily.to_csv(results_dir() / "backtest_daily.csv", index_label="date", date_format="%Y-%m-%d")
-    table = pd.DataFrame(summary).T.round(4).sort_values("ann_vol_pct")
-    table.to_csv(results_dir() / "backtest_summary.csv", index_label="portfolio")
+    table = pd.DataFrame(summary).round(4).sort_values(["rule", "ann_vol_pct"])
+    table.to_csv(results_dir() / "backtest_summary.csv", index=False)
     pd.DataFrame(wrows).to_csv(results_dir() / "backtest_weights.csv", index=False)
-    plot_wealth(daily, eda_dir().parent / "backtest_wealth.png")
-
-    sums = np.concatenate([W.sum(axis=1) for W in weights.values()])
-    checks = {"n_rebalances": len(reb), "first_rebalance": str(dates[reb[0]].date()),
-              "last_rebalance": str(dates[reb[-1]].date()), "n_daily_returns": len(daily),
-              "weights_sum_max_error": float(np.abs(sums - 1).max()),
-              "min_weight": float(min(W.min() for W in weights.values()))}
+    for rule in RULES:
+        plot_wealth(daily[[c for c in daily if c.endswith(f"|{rule}")]].rename(columns=lambda c: c.split("|")[0]),
+                    results_dir() / f"backtest_wealth_{rule}.png")
     (results_dir() / "backtest_checks.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
     print(json.dumps(checks, indent=2))
-    print(table.to_string())
+    print(table.to_string(index=False))
 
 
 if __name__ == "__main__":

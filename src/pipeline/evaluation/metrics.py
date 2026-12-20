@@ -6,7 +6,7 @@ import statsmodels.api as sm
 
 from pipeline.config import clean_dir, forecast_dir, load_config, results_dir
 
-METHODS = ["historical", "ewma", "ledoit_wolf", "dcc_garch"]
+METHODS = ["historical", "ewma", "ledoit_wolf", "dcc_garch", "mhex"]
 LOSSES = ["nll", "frobenius"]
 
 

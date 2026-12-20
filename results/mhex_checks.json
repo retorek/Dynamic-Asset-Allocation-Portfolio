@@ -1,0 +1,43 @@
+{
+  "lambdas": [
+    0.83,
+    0.955,
+    0.996
+  ],
+  "weights": [
+    0.5868091406220762,
+    0.0856862445315924,
+    0.1987536511796906
+  ],
+  "weight_sum": 0.8712490363333592,
+  "min_eigenvalue": 0.0014037615594725344,
+  "mean_nll": {
+    "historical": {
+      "train": 24.766783601667246,
+      "validation": 16.951928727540196
+    },
+    "ewma": {
+      "train": 22.60311094594456,
+      "validation": 15.164725068714857
+    },
+    "ledoit_wolf": {
+      "train": 21.497234857073654,
+      "validation": 16.81977933341617
+    },
+    "dcc_garch": {
+      "train": 19.640047489952124,
+      "validation": 13.866500703372683
+    },
+    "mhex": {
+      "train": 26.91817966522763,
+      "validation": 19.037117140436383
+    }
+  },
+  "checks": {
+    "max_asymmetry": 0.0,
+    "min_eigenvalue": 0.0014037615594725344,
+    "train_mean_predicted_var": 2.2632,
+    "train_mean_realized_var": 2.5835,
+    "ratio_pred_over_realized": 0.876
+  }
+}

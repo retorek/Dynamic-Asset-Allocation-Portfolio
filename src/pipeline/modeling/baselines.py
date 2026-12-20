@@ -3,11 +3,12 @@
 Units everywhere: simple daily returns in %, so covariances are daily variances in %^2.
 """
 import json
+import sys
 
 import numpy as np
 import pandas as pd
 from arch import arch_model
-from scipy.optimize import minimize
+from scipy.optimize import minimize, nnls
 from sklearn.covariance import LedoitWolf
 
 from pipeline.config import clean_dir, forecast_dir, load_config, results_dir
@@ -126,6 +127,43 @@ def dcc_garch_forecasts(R: np.ndarray, dates: pd.DatetimeIndex, train_end: str, 
     return sigmas, info
 
 
+# ---------- MHEx: blend of the three EWMA speeds (version 2) ----------
+
+def realized_cov(R: np.ndarray, i: int, horizon: int) -> np.ndarray:
+    """Mean of r r' over days t+1 .. t+H: what the forecast is trying to hit."""
+    Y = labels(R, i, horizon)
+    return Y.T @ Y / len(Y)
+
+
+def fit_mhex_weights(hints: np.ndarray, R: np.ndarray, idx: np.ndarray, horizon: int) -> np.ndarray:
+    """Non-negative least squares of the realized covariance on the speed tables, shared by all funds and days."""
+    A = np.stack([hints[i].reshape(len(hints[i]), -1) for i in idx]).transpose(0, 2, 1).reshape(-1, hints.shape[1])
+    b = np.stack([realized_cov(R, i, horizon).ravel() for i in idx]).ravel()
+    return nnls(A, b)[0]
+
+
+def main_mhex() -> None:
+    """Add MHEx next to the saved baselines without recomputing them (they must stay identical)."""
+    cfg = load_config()
+    R = np.load(clean_dir() / "returns_pct.npy")
+    hints = np.load(clean_dir() / "hints.npy")
+    index = pd.read_csv(forecast_dir() / "index.csv")
+    idx, split = index["i"].to_numpy(), index["split"].to_numpy()
+    w = fit_mhex_weights(hints, R, idx[split == "train"], cfg["horizon"])
+    F = np.einsum("k,tkij->tij", w, hints[idx])
+    np.save(forecast_dir() / "mhex.npy", F)
+    nll = {}
+    for m in ["historical", "ewma", "ledoit_wolf", "dcc_garch", "mhex"]:
+        G = F if m == "mhex" else np.load(forecast_dir() / f"{m}.npy")
+        e = np.array([gaussian_nll(G[k], labels(R, i, cfg["horizon"])) for k, i in enumerate(idx)])
+        nll[m] = {s: float(e[split == s].mean()) for s in ("train", "validation")}
+    out = {"lambdas": cfg["hint_lambdas"], "weights": w.tolist(), "weight_sum": float(w.sum()),
+           "min_eigenvalue": float(np.linalg.eigvalsh(F).min()), "mean_nll": nll,
+           "checks": forecast_checks(F, R, idx, split == "train", cfg["horizon"])}
+    (results_dir() / "mhex_checks.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    print(json.dumps(out, indent=2))
+
+
 # ---------- checks and main ----------
 
 def ensure_pd(S: np.ndarray, name: str, log: list) -> np.ndarray:
@@ -182,4 +220,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main_mhex() if sys.argv[1:] == ["mhex"] else main()
