@@ -7,42 +7,48 @@
   },
   "train_mean": {
     "log_ret": 0.0,
-    "abs_ret": 0.0,
     "swing_5": 0.0,
-    "swing_21": -0.0,
-    "swing_63": -0.0,
-    "ewma_swing": -0.0,
+    "hl_range": -0.0,
     "ret_21": -0.0,
     "rel_volume": 0.0,
+    "down_vol_21": 0.0,
+    "corr_spy_63": 0.0,
+    "corr_tlt_63": -0.0,
     "log_vix": 0.0,
     "vix_change_21": 0.0,
-    "hl_range": -0.0
+    "vix_slope": -0.0,
+    "avg_corr_63": 0.0,
+    "credit_21": 0.0
   },
   "train_std": {
     "log_ret": 1.0,
-    "abs_ret": 1.0,
     "swing_5": 1.0,
-    "swing_21": 1.0,
-    "swing_63": 1.0,
-    "ewma_swing": 1.0,
+    "hl_range": 1.0,
     "ret_21": 1.0,
     "rel_volume": 1.0,
+    "down_vol_21": 1.0,
+    "corr_spy_63": 1.0,
+    "corr_tlt_63": 1.0,
     "log_vix": 1.0,
     "vix_change_21": 1.0,
-    "hl_range": 1.0
+    "vix_slope": 1.0,
+    "avg_corr_63": 1.0,
+    "credit_21": 1.0
   },
   "max_abs_z_through_val_end": {
     "log_ret": 13.6,
-    "abs_ret": 16.56,
     "swing_5": 5.59,
-    "swing_21": 3.7,
-    "swing_63": 3.44,
-    "ewma_swing": 3.53,
+    "hl_range": 4.92,
     "ret_21": 9.81,
     "rel_volume": 6.79,
+    "down_vol_21": 4.89,
+    "corr_spy_63": 2.87,
+    "corr_tlt_63": 2.3,
     "log_vix": 3.71,
     "vix_change_21": 5.85,
-    "hl_range": 4.92
+    "vix_slope": 5.12,
+    "avg_corr_63": 2.82,
+    "credit_21": 5.82
   },
   "last_train_label_end": "2015-12-31"
 }

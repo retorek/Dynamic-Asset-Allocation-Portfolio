@@ -1,5 +1,6 @@
 """Step 2 — report missing days (2a), then clean prices with the team's missing-days rule (2b)."""
 import json
+import sys
 
 import pandas as pd
 
@@ -220,5 +221,23 @@ def main() -> None:
     print(json.dumps(report, indent=2))
 
 
+def main_vix3m() -> None:
+    """Version 2: put ^VIX3M on the fund calendar with the same ffill rule as ^VIX, next to vix.parquet."""
+    cfg = load_config()
+    raw = next(raw_dir().parent.glob("raw_*_vix3m")) / "vix3m.parquet"
+    vix3m = pd.read_parquet(raw).iloc[:, 0]
+    cal = pd.read_parquet(clean_dir() / "vix.parquet").index
+    aligned, filled = align_to_calendar(vix3m, cal)
+    aligned.to_frame().to_parquet(clean_dir() / "vix3m.parquet")
+    first = vix3m.dropna().index.min()
+    report = {"first_date": str(first.date()), "days_filled": len(filled),
+              "filled_dates": [str(d.date()) for d in filled[:20]],
+              "training_days_before_first": int((cal[cal <= cfg["train_end"]] < first).sum()),
+              "min": float(aligned.min()), "max": float(aligned.max()),
+              "same_dates_as_vix": bool(aligned.index.equals(cal))}
+    (results_dir() / "vix3m_checks.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
+
+
 if __name__ == "__main__":
-    main()
+    main_vix3m() if sys.argv[1:] == ["vix3m"] else main()

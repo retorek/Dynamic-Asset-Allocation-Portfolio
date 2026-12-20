@@ -6,7 +6,7 @@ from pipeline.config import load_config
 from pipeline.data.features import build_feature_array, feature_inputs, returns
 
 
-def synthetic_market(n_days: int, tickers: list[str], seed: int) -> tuple[pd.DataFrame, pd.Series]:
+def synthetic_market(n_days: int, tickers: list[str], seed: int) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     """Random-walk prices with consistent High/Low/Volume and a positive VIX."""
     rng = np.random.default_rng(seed)
     idx = pd.bdate_range("2010-01-01", periods=n_days)
@@ -17,22 +17,25 @@ def synthetic_market(n_days: int, tickers: list[str], seed: int) -> tuple[pd.Dat
     prices = pd.concat({"Adj Close": close, "High": close * (1 + spread), "Low": close * (1 - spread),
                         "Volume": volume}, axis=1)
     vix = pd.Series(20 * np.exp(np.cumsum(rng.normal(0, 0.05, n_days))), index=idx)
-    return prices, vix
+    vix3m = vix * np.exp(rng.normal(0.1, 0.03, n_days))
+    return prices, vix, vix3m
 
 
 def test_no_look_ahead():
     cfg = load_config()
-    tickers = ["A", "B", "C"]
-    prices, vix = synthetic_market(200, tickers, cfg["seed"])
+    tickers = ["SPY", "TLT", "HYG", "IEF", "C"]
+    prices, vix, vix3m = synthetic_market(200, tickers, cfg["seed"])
     k = 150
-    arr1, dates1 = build_feature_array(feature_inputs(prices, vix, tickers), cfg)
+    arr1, dates1 = build_feature_array(feature_inputs(prices, vix, vix3m, tickers), cfg)
 
     future = prices.index > prices.index[k]
-    prices2, vix2 = prices.copy(), vix.copy()
+    prices2, vix2, vix3m2 = prices.copy(), vix.copy(), vix3m.copy()
     prices2.loc[future] = prices2.loc[future] * 1.7   # every field changes after day k
     vix2.loc[future] = vix2.loc[future] * 3.0
-    arr2, dates2 = build_feature_array(feature_inputs(prices2, vix2, tickers), cfg)
+    vix3m2.loc[future] = vix3m2.loc[future] * 2.0
+    arr2, dates2 = build_feature_array(feature_inputs(prices2, vix2, vix3m2, tickers), cfg)
 
+    assert arr1.shape[1:] == (5, len(cfg["features"]))
     assert dates1.equals(dates2)
     past = dates1 <= prices.index[k]
     assert past.sum() > 50

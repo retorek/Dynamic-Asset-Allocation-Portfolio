@@ -1,6 +1,7 @@
 """Step 1 — download Yahoo Finance data once and freeze it, so every later result is reproducible."""
 import hashlib
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -100,5 +101,20 @@ def main() -> None:
     print(json.dumps(checks, indent=2))
 
 
+def main_vix3m() -> None:
+    """Version 2: add ^VIX3M in its own dated folder, because data/raw/ is frozen."""
+    cfg = load_config()
+    folder = raw_dir().parent / f"raw_{datetime.now(timezone.utc):%Y-%m-%d}_vix3m"
+    folder.mkdir(exist_ok=False)
+    vix3m = download_close(cfg["vix3m_ticker"], cfg)
+    path = folder / "vix3m.parquet"
+    vix3m.to_frame().to_parquet(path)
+    manifest = {"downloaded_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "yfinance_version": yf.__version__, "ticker": cfg["vix3m_ticker"], **series_info(vix3m),
+                "sha256": sha256(path)}
+    (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(json.dumps(manifest, indent=2))
+
+
 if __name__ == "__main__":
-    main()
+    main_vix3m() if sys.argv[1:] == ["vix3m"] else main()

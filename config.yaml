@@ -7,9 +7,14 @@ lookback: 63
 horizon: 21
 train_end: "2015-12-31"
 val_end: "2019-12-31"
-features: [log_ret, abs_ret, swing_5, swing_21, swing_63, ewma_swing, ret_21, rel_volume, log_vix, vix_change_21, hl_range]
-log_features: [swing_5, swing_21, swing_63, ewma_swing, hl_range]
-ewma_feature_lambda: 0.94
+vix3m_ticker: "^VIX3M"
+features: [log_ret, swing_5, hl_range, ret_21, rel_volume, down_vol_21, corr_spy_63, corr_tlt_63, log_vix, vix_change_21, vix_slope, avg_corr_63, credit_21]
+log_features: [swing_5, hl_range, down_vol_21]   # log, then z-score; all others z-score only
+feature_groups:                # for the feature-group check (Step 8)
+  base: [log_ret, swing_5, hl_range, ret_21, rel_volume, log_vix, vix_change_21]
+  correlation: [corr_spy_63, corr_tlt_63, avg_corr_63]
+  stress: [down_vol_21, vix_slope, credit_21]
+hint_lambdas: [0.83, 0.955, 0.996]   # EWMA memory of about 5, 21 and 252 days (1 week, 1 month, 1 year)
 ewma_baseline_lambdas: [0.94, 0.97]
 extreme_move_threshold: 0.25
 split_check_threshold: 0.05
@@ -18,20 +23,43 @@ log_floor: 1.0e-8
 trading_cost: 0.0
 dm_max_lags: 20
 seed: 42
-model:                         # step 10: sizes of the Transformer (starting values, tuned later on validation data)
-  width: 64
-  heads: 4
-  time_layers: 2
+model:                         # version 2 design (R2-1 ... R2-8)
+  width: 24
+  heads: 2
+  time_layers: 1
   relation_layers: 1
-  feed_forward: 128
-  profile_size: 8
-  dropout: 0.1
+  feed_forward: 48             # 2 x width
+  profile_size: 4
+  patch_len: 7                 # 63 days = 9 patches of 7
+  dropout: 0.25
   init_swing: 1.0              # daily volatility (%) the model starts from
-train:                         # step 11: training loop (starting values)
+  time_reader: patch_transformer   # or gru (comparison)
+  fund_identity: false         # true = round 1 learned fund table (comparison)
+train:
   lr: 0.001
-  weight_decay: 0.01
+  weight_decay: 0.1            # round 1 tuned value
   batch_size: 64
   max_epochs: 100
   patience: 10                 # stop after this many epochs without a better validation loss
   warmup_steps: 100
   grad_clip: 1.0
+  device: cuda
+  n_seeds: 5
+  ema_decay: 0.99
+  portfolio_weight: 0.0        # lambda of the portfolio term in the loss
+  shuffle_funds: true
+  vol_rescale: {enabled: false, prob: 0.5, k_min: 0.5, k_max: 2.0}
+portfolio:                     # capped min-variance rule (the uncapped rule is always run too)
+  max_weight: 0.20
+  bond_group: [TLT, IEF, LQD, HYG]
+  bond_group_max: 0.50
+search:                        # Step 9
+  n_trials: 25
+  width: [16, 24, 32]
+  dropout: [0.1, 0.25, 0.4]
+  lr: [0.0003, 0.001, 0.003]
+  weight_decay: [0.01, 0.1]
+  prune_epoch: 8               # prune a trial worse than the median trial at this epoch
+  top_k: 5                     # best trials rerun with several seeds
+  rerun_seeds: 3
+  spread_weight: 0.5           # choose by mean val NLL + this x spread across seeds
