@@ -167,6 +167,25 @@ of the step before it.
 <https://stooq.com/q/d/l/?s=iwm.us&i=d> and save it as `data/external/stooq_2026-11-22/iwm_us_d.csv`.
 Without it, the diagnostics skip the IWM cross-check; the rest of the pipeline does not need it.
 
+## Version 2
+
+Version 2 of the model lives on branch `design-v2` (version 1 stays on `design-v1`); the plan is in `TASKS_v2.md`.
+Training runs on CUDA (WSL). Steps 1 to 8 above are rerun first (features now 13 per fund per day), then:
+
+| Step | Command | Notes |
+|---|---|---|
+| a | `python -m pipeline.data.download vix3m` | adds `^VIX3M` in its own dated folder (`data/raw/` stays frozen) |
+| b | `python -m pipeline.data.clean vix3m` | aligns it to the trading calendar |
+| c | `python -m pipeline.data.hints` | EWMA tables at three speeds per day → `data/clean/hints.npy` |
+| d | `python -m pipeline.modeling.baselines mhex` | adds the MHEx baseline without recomputing the others |
+| e | `python -m pipeline.evaluation.metrics`, then `python -m pipeline.evaluation.backtest` | validation scores; backtest uncapped and capped |
+| f | `python -m pipeline.training.search groups` (then `trials`, `rerun`, `lambda`, `experiments`) | feature groups and settings search, validation only; every run is logged in `results/configs_tried_v2.csv` |
+| g | `python -m pipeline.training.train` and `python -m pipeline.training.train gru` | final 5-seed ensembles → `data/forecasts/transformer_v2.npy`, `transformer_gru.npy`; logs in `results/train_*_v2.*` |
+| h | `python -m pipeline.evaluation.test_eval validation` | dry run on validation years; the real `test` run needs `reports/test_protocol_v2.json` and happens once |
+
+Results of version 2: `results/feature_groups_v2.csv`, `search_v2.csv`, `search_rerun_v2.csv`, `search_lambda_v2.csv`,
+`experiments_v2.csv`, `chosen_v2.json`, `hint_checks.json`, `mhex_checks.json`; test-period tables go to `reports/test_results_v2/`.
+
 ## Folders
 
 - `data/` — raw snapshot (`data/raw/`, frozen), cleaned data, arrays, forecasts (git-ignored).
