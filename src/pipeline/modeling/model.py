@@ -1,4 +1,4 @@
-"""Step 10 — the Transformer that turns 63 days of 20 funds into a valid 20 x 20 risk table."""
+"""Step 6 (v2) — the Transformer that turns 63 days of 20 funds plus EWMA hints into a valid 20 x 20 risk table."""
 import math
 
 import torch
@@ -7,7 +7,7 @@ from torch.nn import functional as F
 
 
 def position_pattern(length: int, width: int) -> torch.Tensor:
-    """Fixed sine/cosine pattern that tells the model how many days ago each day was (nothing learned)."""
+    """Fixed sine/cosine pattern that tells the model how long ago each position was (nothing learned)."""
     days_ago = torch.arange(length - 1, -1, -1, dtype=torch.float32).unsqueeze(1)
     freq = torch.exp(torch.arange(0, width, 2, dtype=torch.float32) * (-math.log(10000.0) / width))
     pattern = torch.zeros(length, width)
@@ -35,20 +35,31 @@ def build_table(swing_raw: torch.Tensor, profile: torch.Tensor, noise_raw: torch
 
 
 class RiskTableModel(nn.Module):
-    """Time reader (per fund) -> relationship reader (across funds) -> table builder."""
+    """Patch time reader (per fund) -> hint -> relationship reader (across funds, EWMA correlations as attention bias) -> table."""
 
-    def __init__(self, n_funds: int, n_features: int, lookback: int, width: int, heads: int,
-                 time_layers: int, relation_layers: int, feed_forward: int, profile_size: int, dropout: float, init_swing: float):
+    def __init__(self, n_funds: int, n_features: int, lookback: int, n_speeds: int, width: int, heads: int,
+                 time_layers: int, relation_layers: int, feed_forward: int, profile_size: int, dropout: float,
+                 init_swing: float, patch_len: int, time_reader: str, fund_identity: bool):
         super().__init__()
-        # Stage 2, embed
-        self.project = nn.Linear(n_features, width)
-        self.fund_identity = nn.Embedding(n_funds, width)
-        nn.init.normal_(self.fund_identity.weight, std=0.02)
-        self.register_buffer("position", position_pattern(lookback, width), persistent=False)
-        # Stage 3, time reader
-        self.time_reader = encoder(width, heads, time_layers, feed_forward, dropout)
-        # Stage 4, relationship reader
+        if lookback % patch_len:
+            raise ValueError(f"look-back {lookback} must be a multiple of patch_len {patch_len}")
+        self.heads, self.patch_len, self.gru = heads, patch_len, time_reader == "gru"
+        # Stages 1-2, time reader
+        if self.gru:
+            self.time_reader = nn.GRU(n_features, width, batch_first=True)
+        else:
+            self.project = nn.Linear(patch_len * n_features, width)
+            self.register_buffer("position", position_pattern(lookback // patch_len, width), persistent=False)
+            self.time_reader = encoder(width, heads, time_layers, feed_forward, dropout)
+        self.fund_identity = None
+        if fund_identity:
+            self.fund_identity = nn.Embedding(n_funds, width)
+            nn.init.normal_(self.fund_identity.weight, std=0.02)
+        # Stage 3, per-fund hint: the EWMA volatilities
+        self.vol_hint = nn.Linear(n_speeds, width)
+        # Stage 4, relationship reader; the learned (heads x speeds) weights start at 0 = ignore the correlation hint
         self.relation_reader = encoder(width, heads, relation_layers, feed_forward, dropout)
+        self.hint_weights = nn.Parameter(torch.zeros(heads, n_speeds))
         # Stage 5, table builder: the three learned heads
         self.swing_head = nn.Linear(width, 1)
         self.direction_head = nn.Linear(width, profile_size)
@@ -56,21 +67,30 @@ class RiskTableModel(nn.Module):
         nn.init.zeros_(self.swing_head.weight)
         nn.init.constant_(self.swing_head.bias, math.log(math.expm1(init_swing)))   # softplus(bias) = init_swing: start at typical daily volatility (%)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """x (B, N funds, L days, F features) -> risk table (B, N, N), float64."""
-        b, n, length, _ = x.shape                                     # (B, N, L, F): stage 1, the input window
+    def forward(self, x: torch.Tensor, hints: torch.Tensor) -> torch.Tensor:
+        """x (B, N funds, L days, F features), hints (B, S speeds, N, N) -> risk table (B, N, N), float64."""
+        b, n, length, f = x.shape                                     # stage 1: the input window
 
-        # Stage 2, embed: 11 numbers per day become 64, then add context
-        h = self.project(x)                                           # (B, N, L, D)
-        h = h + self.position                                         # fixed: how many days ago each day was
-        h = h + self.fund_identity.weight[None, :, None, :]           # learned: which fund the shared reader is reading
+        # Stages 1-2, time reader: the days of one fund look at each other, one summary per fund
+        if self.gru:
+            h = self.time_reader(x.reshape(b * n, length, f))[1][-1]  # (B*N, D) last hidden state
+        else:
+            h = self.project(x.reshape(b * n, length // self.patch_len, self.patch_len * f))   # (B*N, P, D) 9 patches of 7 days
+            h = self.time_reader(h + self.position)                   # (B*N, P, D) fixed: how many patches ago
+            h = h[:, -1]                                              # latest patch, (B*N, D)
+        h = h.reshape(b, n, -1)                                       # (B, N, D)
+        if self.fund_identity is not None:
+            h = h + self.fund_identity.weight[None]                   # learned: which fund (comparison option)
 
-        # Stage 3, time reader: the days of one fund look at each other
-        h = self.time_reader(h.reshape(b * n, length, -1))            # (B*N, L, D)
-        h = h[:, -1].reshape(b, n, -1)                                # keep the latest day: one summary per fund, (B, N, D)
+        # Stage 3, per-fund hint: log EWMA volatilities at each speed
+        vols = torch.log(torch.diagonal(hints, dim1=2, dim2=3)).mul(0.5).transpose(1, 2)   # (B, N, S)
+        h = h + self.vol_hint(vols.to(h.dtype))                           # (B, N, D)
 
-        # Stage 4, relationship reader: the 20 funds look at each other
-        h = self.relation_reader(h)                                   # (B, N, D)
+        # Stage 4, relationship reader: attention between funds, biased by the EWMA correlations
+        d = torch.sqrt(torch.diagonal(hints, dim1=2, dim2=3))         # (B, S, N)
+        corr = (hints / (d.unsqueeze(3) * d.unsqueeze(2))).to(h.dtype)    # (B, S, N, N)
+        bias = torch.einsum("hs,bsij->bhij", self.hint_weights, corr)  # (B, heads, N, N)
+        h = self.relation_reader(h, mask=bias.reshape(b * self.heads, n, n))   # (B, N, D)
 
         # Stage 5, table builder: three heads, then fixed math
         return build_table(self.swing_head(h), self.direction_head(h), self.noise_head(h))   # (B, N, N)
@@ -79,10 +99,12 @@ class RiskTableModel(nn.Module):
 def build_model(cfg: dict) -> RiskTableModel:
     """Every size comes from config.yaml, so nothing is hard-coded here."""
     m = cfg["model"]
-    return RiskTableModel(len(cfg["tickers"]), len(cfg["features"]), cfg["lookback"], m["width"], m["heads"],
-                          m["time_layers"], m["relation_layers"], m["feed_forward"], m["profile_size"], m["dropout"], m["init_swing"])
+    return RiskTableModel(len(cfg["tickers"]), len(cfg["features"]), cfg["lookback"], len(cfg["hint_lambdas"]),
+                          m["width"], m["heads"], m["time_layers"], m["relation_layers"], m["feed_forward"],
+                          m["profile_size"], m["dropout"], m["init_swing"], m["patch_len"], m["time_reader"],
+                          m["fund_identity"])
 
 
 def count_parameters(model: nn.Module) -> int:
-    """Learned numbers, to compare with the design (103,114)."""
+    """Learned numbers, to compare model sizes (version 1 had 103,114)."""
     return sum(p.numel() for p in model.parameters())
