@@ -90,8 +90,9 @@ def load_csv(path: str, **kwargs) -> pd.DataFrame:
 
 
 def sigma_at(model: str, row: int) -> np.ndarray:
-    """The forecast made at the close of one day, in float64."""
+    """The forecast made at the close of one day, in float64; after the last forecast day, the last one."""
     data = load_app()
+    row = min(row, int(data["test_rows"][-1]))
     return data["tables"][model][data["table_of_row"][row]].astype(np.float64)
 
 
@@ -111,6 +112,11 @@ def date_of(row: int):
 def day(row: int) -> str:
     """Date of a returns row as shown everywhere."""
     return f"{date_of(row):%d %b %Y}"
+
+
+def end_row(date) -> int:
+    """Latest day of data on or before a date: a simulation can run past the last forecast day."""
+    return int(load_app()["dates"].searchsorted(pd.Timestamp(date), side="right")) - 1
 
 
 def rebalance_rows() -> np.ndarray:
@@ -153,9 +159,9 @@ def weights_ok() -> bool:
 
 
 def signature() -> tuple:
-    """Everything a result depends on; a revealed outcome or a simulation is only shown while this is unchanged."""
+    """The portfolio a result belongs to; the as-of date is left out, as a simulation does not depend on it."""
     s = st.session_state
-    return (test_row(s["asof"]), s["capital"], s["model"], s["rebalance"], s["capped"], s["scale_target"],
+    return (s["capital"], s["model"], s["rebalance"], s["capped"], s["scale_target"],
             s["target"], s["strategy"], s["custom"].tobytes())
 
 
@@ -409,9 +415,10 @@ def outcome(p: dict, w: np.ndarray, row: int) -> None:
     """The month that followed, shown only on request."""
     cfg, s = load_config(), st.session_state
     H, level = cfg["horizon"], cfg["simulator"]["var_level"]
-    if s.get("revealed") != signature():
+    shown_for = (row, signature())
+    if s.get("revealed") != shown_for:
         if st.button("Reveal what happened"):
-            s["revealed"] = signature()
+            s["revealed"] = shown_for
             st.rerun()
         return
     if row + H >= len(load_app()["R"]):
@@ -666,16 +673,20 @@ def simulation_page(pages: dict) -> None:
     rows = load_app()["test_rows"]
     # a month is needed to simulate: from the latest dates, start at the beginning of the test period instead
     if test_row(s["sim_start"]) > rows[-1] - cfg["horizon"]:
+        st.info(f"A simulation needs at least a month of data, so the start date was moved to {day(rows[0])}.")
         s["sim_start"] = date_of(rows[0])
     a, b, c = st.columns([1, 1, 2])
     limits = dict(min_value=date_of(rows[0]), max_value=date_of(rows[-1]), format="DD/MM/YYYY")
+    last_day = date_of(len(load_app()["R"]) - 1)
     a.date_input("Start date", key="sim_start", **limits)
-    b.date_input("End date", key="sim_end", **limits)
+    b.date_input("End date", key="sim_end", **{**limits, "max_value": last_day})
     c.selectbox("Compare with", [NONE, *benchmarks()], key="bench")
-    start, end = test_row(s["sim_start"]), test_row(s["sim_end"])
-    if end <= start:
-        st.markdown("**Choose an end date after the start date.**")
+    start, end = test_row(s["sim_start"]), end_row(s["sim_end"])
+    if end - start < cfg["horizon"]:
+        st.markdown(f"**Choose an end date at least {cfg['horizon']} trading days after the start date.**")
         return
+    if end > rows[-1]:
+        st.caption(f"The last forecast was made on {day(rows[-1])}; later days reuse it.")
     current = s.get("sim", {})
     if current.get("key", (None,))[0:3] != (signature(), start, end) or current["key"][3:] != (s["bench"], s["bench2"]):
         s.pop("sim", None)                      # inputs changed: old results must not stay on screen
@@ -708,11 +719,7 @@ def about_page(pages: dict) -> None:
                 "risk (EWMA, an average that counts recent days more), raises or lowers each fund's volatility where "
                 "recent behaviour calls for it, and blends the correlations between funds with its own view. The "
                 "forecast is the average of three separately trained copies.")
-    image = APP / "architecture.jpg"
-    if image.exists():
-        st.image(str(image), width=760)
-    else:
-        st.caption(f"Architecture figure not found. Copy report/figures/architecture.jpg to {image}.")
+    st.image(str(PROJECT_ROOT / "reports" / "interface" / "architecture.jpg"), width=760)
     st.metric("Numbers the model learned", f"{load_app()['meta']['n_parameters']:,}")
     st.subheader("Against DCC-GARCH, a standard statistical risk model")
     runs = load_csv("experiments/runs_overview.csv").set_index("run")

@@ -100,6 +100,9 @@ def build_feature_array(inputs: dict, cfg: dict) -> tuple[np.ndarray, pd.Datetim
     dates = frames[0].index
     complete = ~np.isnan(arr).any(axis=(1, 2))
     first = int(np.argmax(complete))
+    bad = ~np.isfinite(arr[first:]).all(axis=(1, 2))
+    if bad.any():
+        raise ValueError(f"missing or infinite feature on {dates[first:][bad][0].date()} (zero volume or price?)")
     return arr[first:], dates[first:]
 
 

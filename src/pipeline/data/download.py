@@ -28,6 +28,14 @@ def download_close(ticker: str, cfg: dict) -> pd.Series:
     return close.rename(ticker)
 
 
+def check_download(funds: pd.DataFrame, vix: pd.Series, irx: pd.Series, tickers: list[str]) -> None:
+    """yfinance returns empty columns instead of failing; stop before an incomplete snapshot is frozen."""
+    empty = [f"{f}/{t}" for f in FIELDS for t in tickers if (f, t) not in funds.columns or funds[(f, t)].isna().all()]
+    empty += [name for name, s in [("vix", vix), ("irx", irx)] if s.isna().all()]
+    if empty:
+        raise SystemExit(f"download incomplete, nothing saved: {', '.join(empty)}")
+
+
 def sha256(path: Path) -> str:
     """Fingerprint a file so the team can verify everyone uses the same snapshot."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -88,6 +96,7 @@ def main() -> None:
     funds = download_funds(cfg)
     vix = download_close(cfg["vix_ticker"], cfg)
     irx = download_close(cfg["rate_ticker"], cfg)
+    check_download(funds, vix, irx, cfg["tickers"])
     files = {"funds": funds_path, "vix": raw_dir() / "vix.parquet", "irx": raw_dir() / "irx.parquet"}
     funds.to_parquet(files["funds"])
     vix.to_frame().to_parquet(files["vix"])

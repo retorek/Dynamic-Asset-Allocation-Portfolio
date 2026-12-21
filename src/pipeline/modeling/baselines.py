@@ -94,6 +94,8 @@ def fit_dcc(z_train: np.ndarray) -> tuple[float, float, np.ndarray]:
     res = minimize(dcc_nll, x0=np.array([0.02, 0.95]), args=(z_train, Qbar), method="SLSQP",
                    bounds=[(0, 1), (0, 1)],
                    constraints=[{"type": "ineq", "fun": lambda x: 1 - 1e-6 - x[0] - x[1]}])
+    if not res.success:
+        raise RuntimeError(f"DCC fit failed: {res.message}")
     return float(res.x[0]), float(res.x[1]), Qbar
 
 

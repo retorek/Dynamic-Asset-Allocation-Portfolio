@@ -157,7 +157,10 @@ Choices that affect how the results should be read:
 
 ## Install
 
-Python 3.10+.
+Python 3.11+. The pinned versions are the ones of the WSL training environment (torch there was newer, 2.16.0).
+
+`data/` is not tracked by git, so every branch opened in one folder shares it. Keep one folder per model
+version (`git worktree add`): running the pipeline of this branch over version 2's `data/` overwrites its files.
 
 ```powershell
 pip install -r requirements.txt
@@ -228,7 +231,7 @@ a second benchmark. Suggested mixes are illustrations, not investment advice.
 
 **Data read:** `data/app/` (written by `precompute` from `data/raw/`, the baselines and the seed 42 to 44 weights),
 `experiments/runs_overview.csv`, `results/scores.csv`, `reports/test_results/forecast_scores.csv`,
-`config.yaml`. The architecture figure is copied by hand to `data/app/architecture.jpg`.
+`config.yaml`, `reports/interface/architecture.jpg`.
 Computations are in `src/pipeline/interface/engine.py`; screenshots are in `reports/interface/`.
 
 ## Folders

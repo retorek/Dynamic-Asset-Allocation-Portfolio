@@ -2,10 +2,9 @@
 
     python -m pipeline.interface.precompute
 
-Writes data/app/: days.csv, tables.npz, returns.npz, weights.csv, backtest_daily.csv, meta.json.
+Writes data/app/: days.csv, tables.npz, returns.npz, meta.json.
 """
 import json
-import re
 from pathlib import Path
 
 import numpy as np
@@ -76,10 +75,7 @@ def backtests(cfg: dict, tables: dict, R: np.ndarray, dates: pd.DatetimeIndex, i
             weights.append(frame.assign(rule=rule, method=name))
             if name == "model":          # the model's performance is the mean over seeds, as published
                 continue
-            wealth = np.cumprod(1 + out["daily"] / 100)
-            daily.append(pd.DataFrame({"rule": rule, "method": name, "date": dates[out["days"]], "ret_pct": out["daily"],
-                                       "wealth": wealth,
-                                       "drawdown_pct": (wealth / np.maximum.accumulate(wealth) - 1) * 100}))
+            daily.append(pd.DataFrame({"rule": rule, "method": name, "date": dates[out["days"]], "ret_pct": out["daily"]}))
     return pd.concat(weights, ignore_index=True), pd.concat(daily, ignore_index=True)
 
 
@@ -131,15 +127,10 @@ def check_backtests(cfg: dict, weights: pd.DataFrame, daily: pd.DataFrame) -> No
     assert abs(got.loc["dcc_garch", "ann_vol_pct"] - published.loc["dcc_garch", "ann_vol_pct"]) < 0.01
 
 
-def fund_metadata(tickers: list[str]) -> list[dict]:
-    """Name and asset class of each fund, read from the README table so they are not typed twice."""
-    found = {}
-    for asset_class, funds in re.findall(r"^\| ([^|]+?) \| ([A-Z]{3} \(.+?) \|\r?$",
-                                         (PROJECT_ROOT / "README.md").read_text(encoding="utf-8"), re.M):
-        for ticker, name in re.findall(r"([A-Z]{3}) \((.+?)\)(?:, |$)", funds):
-            found[ticker] = {"ticker": ticker, "name": name[0].upper() + name[1:], "asset_class": asset_class}
-    assert sorted(found) == sorted(tickers), "README fund table differs from config.yaml"
-    return [{**found[t], "order": k} for k, t in enumerate(tickers)]
+def fund_metadata(cfg: dict) -> list[dict]:
+    """Name and asset class of each fund, in the config's fund order."""
+    return [{"ticker": t, "name": cfg["funds"][t][1], "asset_class": cfg["funds"][t][0], "order": k}
+            for k, t in enumerate(cfg["tickers"])]
 
 
 def market_data(dates: pd.DatetimeIndex, tickers: list[str]) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]:
@@ -184,10 +175,7 @@ def main() -> None:
     np.savez(out / "returns.npz", dates=market_dates.to_numpy("datetime64[D]"), returns_pct=returns, rf_pct=rf)
     stored = {m: tables[m].astype(np.float32) for m in ["model", *BASELINES]}
     np.savez(out / "tables.npz", **stored)
-    weights.to_csv(out / "weights.csv", index=False, date_format="%Y-%m-%d")
-    daily.assign(rf_pct=pd.Series(irx / YEAR, index=dates).reindex(daily["date"]).to_numpy()).to_csv(
-        out / "backtest_daily.csv", index=False, date_format="%Y-%m-%d")
-    meta = {"tickers": cfg["tickers"], "funds": fund_metadata(cfg["tickers"]),
+    meta = {"tickers": cfg["tickers"], "funds": fund_metadata(cfg),
             "n_parameters": count_parameters(models[cfg["train"]["seeds"][0]]),
             "gate_per_seed": {str(s): float(torch.sigmoid(m.gate.detach())) for s, m in models.items()}}
     (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")

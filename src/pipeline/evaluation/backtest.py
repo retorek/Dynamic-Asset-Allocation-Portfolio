@@ -69,7 +69,7 @@ def summarize(daily: pd.Series, rf_daily: pd.Series, turnovers: np.ndarray, weig
         "ann_vol_pct": daily.std() * np.sqrt(YEAR),
         "ann_return_pct": daily.mean() * YEAR,
         "sharpe": excess.mean() / excess.std() * np.sqrt(YEAR),
-        "max_drawdown_pct": float((wealth / wealth.cummax() - 1).min() * 100),
+        "max_drawdown_pct": float((wealth / wealth.cummax().clip(lower=1) - 1).min() * 100),
         "mean_turnover": float(turnovers[1:].mean()),      # first rebalance is the initial purchase
         "largest_weight": float(weights.max()),
         "n_days": len(daily),

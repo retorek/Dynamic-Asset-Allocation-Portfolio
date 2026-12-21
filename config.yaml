@@ -45,6 +45,27 @@ portfolio:                     # interface: capped min-variance rule, shown besi
   bond_group_max: 0.50
   risk_target_range: [2, 15]   # interface slider: target annualised volatility, % p.a.
   risk_target_default: 5
+funds:                         # interface: ticker: [asset class, name]
+  SPY: ["US stocks", "S&P 500"]
+  IWM: ["US stocks", "Small caps"]
+  QQQ: ["US stocks", "Nasdaq-100"]
+  XLK: ["US sectors", "Technology"]
+  XLF: ["US sectors", "Financials"]
+  XLE: ["US sectors", "Energy"]
+  XLV: ["US sectors", "Health care"]
+  XLU: ["US sectors", "Utilities"]
+  XLP: ["US sectors", "Consumer staples"]
+  TLT: ["US Treasuries", "20+ years"]
+  IEF: ["US Treasuries", "7–10 years"]
+  LQD: ["Corporate bonds", "Investment grade"]
+  HYG: ["Corporate bonds", "High yield"]
+  GLD: ["Commodities", "Gold"]
+  SLV: ["Commodities", "Silver"]
+  USO: ["Commodities", "Oil"]
+  DBA: ["Commodities", "Agriculture"]
+  VNQ: ["Real estate", "US REITs"]
+  EFA: ["International stocks", "Developed markets"]
+  EEM: ["International stocks", "Emerging markets"]
 simulator:                     # interface only
   capital: 100000              # default starting amount, USD
   var_level: 0.95              # value-at-risk and expected-shortfall confidence
