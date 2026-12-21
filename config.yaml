@@ -25,20 +25,20 @@ trading_cost: 0.0
 dm_max_lags: 20
 seed: 42
 model:                         # version 2 design (R2-1 ... R2-8)
-  width: 24
+  width: 32
   heads: 2
   time_layers: 1
   relation_layers: 1
-  feed_forward: 48             # 2 x width
+  feed_forward: 64             # 2 x width
   profile_size: 4
   patch_len: 7                 # 63 days = 9 patches of 7
-  dropout: 0.25
+  dropout: 0.4
   init_swing: 1.0              # daily volatility (%) the model starts from
   time_reader: patch_transformer   # or gru (comparison)
   fund_identity: false         # true = round 1 learned fund table (comparison)
 train:
-  lr: 0.001
-  weight_decay: 0.1            # round 1 tuned value
+  lr: 0.003
+  weight_decay: 0.01           # chosen by the Step 9 search (trial 20)
   batch_size: 64
   max_epochs: 100
   patience: 10                 # stop after this many epochs without a better validation loss
@@ -47,9 +47,9 @@ train:
   device: cuda
   n_seeds: 5
   ema_decay: 0.99
-  portfolio_weight: 0.0        # lambda of the portfolio term in the loss
+  portfolio_weight: 25.0       # lambda of the portfolio term in the loss (owner's choice, Step 9)
   shuffle_funds: true
-  vol_rescale: {enabled: false, prob: 0.5, k_min: 0.5, k_max: 2.0}
+  vol_rescale: {enabled: true, prob: 0.5, k_min: 0.5, k_max: 2.0}
 portfolio:                     # capped min-variance rule (the uncapped rule is always run too)
   max_weight: 0.20
   bond_group: [TLT, IEF, LQD, HYG]

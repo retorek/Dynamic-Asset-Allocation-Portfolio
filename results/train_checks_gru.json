@@ -1,0 +1,62 @@
+{
+  "initial_loss_terms": {
+    "nll": 45.01216414157023,
+    "portfolio_term": 1.2172226478642003,
+    "ratio_nll_over_term": 36.97940078633176
+  },
+  "n_parameters": 13100,
+  "seeds": {
+    "42": {
+      "val_nll": 15.852938101110897,
+      "val_vol_uncapped": 3.1764472221206574,
+      "val_vol_capped": 4.293582969206717,
+      "best_epoch": 25,
+      "stopped_epoch": 35,
+      "seconds": 69.3,
+      "seconds_per_epoch": 1.98
+    },
+    "43": {
+      "val_nll": 16.030840791344175,
+      "val_vol_uncapped": 3.2010133411758455,
+      "val_vol_capped": 4.182856305762552,
+      "best_epoch": 16,
+      "stopped_epoch": 26,
+      "seconds": 46.3,
+      "seconds_per_epoch": 1.78
+    },
+    "44": {
+      "val_nll": 16.092414170246464,
+      "val_vol_uncapped": 3.200833727022625,
+      "val_vol_capped": 4.297261044756094,
+      "best_epoch": 16,
+      "stopped_epoch": 26,
+      "seconds": 45.0,
+      "seconds_per_epoch": 1.73
+    },
+    "45": {
+      "val_nll": 15.809311498587835,
+      "val_vol_uncapped": 3.1392653729402165,
+      "val_vol_capped": 4.221527079770104,
+      "best_epoch": 19,
+      "stopped_epoch": 29,
+      "seconds": 52.7,
+      "seconds_per_epoch": 1.82
+    },
+    "46": {
+      "val_nll": 16.11088021617848,
+      "val_vol_uncapped": 3.1449333215633204,
+      "val_vol_capped": 4.221454604105594,
+      "best_epoch": 17,
+      "stopped_epoch": 27,
+      "seconds": 53.2,
+      "seconds_per_epoch": 1.97
+    }
+  },
+  "val_nll_mean": 15.979276955493571,
+  "val_nll_std_across_seeds": 0.12460179727473612,
+  "ensemble": {
+    "val_nll": 15.754607519085997,
+    "val_vol_uncapped": 3.1519696175071554,
+    "val_vol_capped": 4.210131278068208
+  }
+}

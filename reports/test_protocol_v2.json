@@ -1,0 +1,110 @@
+{
+ "frozen_at": "2026-12-21T14:40:16",
+ "disclosure": "Version 2 was designed after round 1's test-period results were seen; 2020-2026 is used once for version 2, after this freeze.",
+ "final_model": {
+  "feature_set": [
+   "base",
+   "correlation"
+  ],
+  "features": [
+   "log_ret",
+   "swing_5",
+   "hl_range",
+   "ret_21",
+   "rel_volume",
+   "corr_spy_63",
+   "corr_tlt_63",
+   "log_vix",
+   "vix_change_21",
+   "avg_corr_63"
+  ],
+  "hint_lambdas": [
+   0.83,
+   0.955,
+   0.996
+  ],
+  "model": {
+   "width": 32,
+   "heads": 2,
+   "time_layers": 1,
+   "relation_layers": 1,
+   "feed_forward": 64,
+   "profile_size": 4,
+   "patch_len": 7,
+   "dropout": 0.4,
+   "init_swing": 1.0,
+   "time_reader": "patch_transformer",
+   "fund_identity": false
+  },
+  "train": {
+   "lr": 0.003,
+   "weight_decay": 0.01,
+   "batch_size": 64,
+   "max_epochs": 100,
+   "patience": 10,
+   "warmup_steps": 100,
+   "grad_clip": 1.0,
+   "device": "cuda",
+   "n_seeds": 5,
+   "ema_decay": 0.99,
+   "portfolio_weight": 25.0,
+   "shuffle_funds": true,
+   "vol_rescale": {
+    "enabled": true,
+    "prob": 0.5,
+    "k_min": 0.5,
+    "k_max": 2.0
+   }
+  },
+  "forecast": "mean of the tables of 5 seeds (42-46), no seed picking"
+ },
+ "selection_rules": [
+  "features: lowest validation NLL of three group sets (Step 8), owner delegated the choice",
+  "settings: 25 random trials, best 5 rerun with 3 seeds, lowest mean val NLL + 0.5 x spread (trial 20)",
+  "lambda: rule (lowest uncapped min-variance volatility) pointed at 250 but its NLL was worse by 0.57 (> 0.1); owner chose 25",
+  "volatility rescaling: kept because validation NLL did not get worse (15.47 vs 15.55)",
+  "note: lambda=25 and volatility rescaling were tested separately; their combination was first trained for the final models"
+ ],
+ "configurations_tried": 40,
+ "validation_ensemble": {
+  "v2": {
+   "val_nll": 15.496455789631472,
+   "val_vol_uncapped": 3.1404686669989186,
+   "val_vol_capped": 4.207155377886083
+  },
+  "v2_gru": {
+   "val_nll": 15.754607519085997,
+   "val_vol_uncapped": 3.1519696175071554,
+   "val_vol_capped": 4.210131278068208
+  }
+ },
+ "comparison_models": "historical, ewma (lambda 0.97, by train NLL), ledoit_wolf, dcc_garch, mhex (fit on train only); v2_gru (5 seeds); equal weight reference; round 1 results reused from reports/test_results, not recomputed",
+ "caps": {
+  "max_weight": 0.2,
+  "bond_group": [
+   "TLT",
+   "IEF",
+   "LQD",
+   "HYG"
+  ],
+  "bond_group_max": 0.5
+ },
+ "test_period": "day t from 2020-01-01; scored once by python -m pipeline.evaluation.test_eval test; nothing changed afterwards",
+ "scenarios": "calendar year of t (2020, 2021, 2022, 2023-2026); VIX on day t: calm <20, elevated 20-30, crisis >30",
+ "significance": "Diebold-Mariano v2 vs dcc_garch, mhex, ewma with HAC lags 20 and Holm correction; Model Confidence Set (size 0.10, 1000 reps, block 3) on monthly NLL and min-variance realized variance",
+ "backtest": "rebalance every 21 trading days from the first test day, long-only, fully invested, trading cost 0, min-variance uncapped and capped",
+ "reproduction_tolerance": "validation tables must match saved ones: 1e-6 (relative to table size), 1e-4 for dcc_garch and the Transformers",
+ "environment": "WSL, Python 3.12, torch 2.16.0+cu135, RTX 3050",
+ "checkpoint_sha256_16": {
+  "v2_s42": "46f475f5b9ef21e9",
+  "v2_s43": "934d5d2faa3b960a",
+  "v2_s44": "7f2b59b887f8149e",
+  "v2_s45": "b2fe349ff97e990b",
+  "v2_s46": "b18c17f3a9eb0f81",
+  "gru_s42": "2fcca1c31cdfc411",
+  "gru_s43": "d8b3987847654b41",
+  "gru_s44": "c9a7735ebc243b56",
+  "gru_s45": "2f0c9388cab5cafe",
+  "gru_s46": "67823b9a75379926"
+ }
+}

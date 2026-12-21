@@ -1,0 +1,8 @@
+{
+  "width": 32,
+  "dropout": 0.4,
+  "lr": 0.003,
+  "weight_decay": 0.01,
+  "trial": 20,
+  "portfolio_weight": 25.0
+}
