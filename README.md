@@ -5,7 +5,7 @@ matrix of daily returns for 20 US-listed exchange-traded funds (ETFs), and uses 
 minimum-variance portfolio, rebalanced every month. The forecast will come from a small Transformer
 trained from scratch, compared with four traditional forecasting methods.
 
-**Status:** the pre-modeling phase is complete (data, checks, baselines, backtest); the Transformer is next.
+**Status:** finished. The presented model is the round 1 final Transformer (below).
 
 | Asset class | Funds |
 |---|---|
@@ -27,15 +27,52 @@ All settings live in `config.yaml`.
 
 ## Where the project stands
 
-**Done: the pre-modeling phase** (the course's Deliverable 2): data pipeline, data-quality checks,
-exploratory analysis, four traditional baselines, and a portfolio backtest on the validation period.
+**Done:** data pipeline, data checks, four traditional baselines, the Transformer, and one test-period run with
+frozen weights (Reports 1 and 2 in `reports/`).
 
-**Next: the Transformer model**, added to this repository and compared with the baselines.
+- **The test period (2020 onward) has been used once** (`reports/test_protocol.json`). Any further model change
+  needs a new, unseen period.
+- **Open points** in the DCC-GARCH baseline, left as they were: the HYG volatility fit at its stability limit, and
+  Student-t or GJR variants.
 
-- **Test period sealed:** no result, plot or setting has been read from 2020 onward yet, so the final
-  comparison stays honest.
-- **Open points**, to test before that comparison: the HYG volatility fit that sits at its stability limit,
-  and fat-tailed (Student-t) or asymmetric (GJR) GARCH variants. The DCC-GARCH baseline is kept as is until then.
+## The model (round 1 final)
+
+A small Transformer that does not predict the risk table from scratch: it learns a **correction to EWMA's
+per-fund volatilities** and a **gate** that mixes EWMA's correlations with its own. It has 26,987 learned
+numbers. Three seeds (42, 43, 44) are trained; reported scores are the average over the three, with no seed
+picking. Settings are in `config.yaml`; the class is `EwmaCorrected` in `src/pipeline/modeling/model.py`.
+
+| Step (validation NLL, 3-seed mean; DCC-GARCH 13.87) | NLL |
+|---|---|
+| Base Transformer (predicts the whole table) | 14.32 |
+| Regularized | 14.13 |
+| EWMA-correction | 13.37 |
+| EWMA-correction, gate starting at 0.5 (**final**) | 13.32 |
+
+**Test period:** NLL 22.22 against 21.13 for DCC-GARCH (p = 0.29, the whole gap is in 2020); minimum-variance
+portfolio volatility 5.40% against 5.39%.
+
+To rerun, after steps 1 to 7a of the run order:
+
+```powershell
+python -m pipeline.training.train
+```
+
+To score the saved round 1 weights on validation without training:
+
+```powershell
+python -m pipeline.training.train --from-checkpoints experiments/runs/gate50
+```
+
+```powershell
+python -m pipeline.training.train --kind full_table --from-checkpoints experiments/runs/combo
+```
+
+Forecasts and scores go to `data/forecasts/` (git-ignored). `experiments/` holds the exact scripts and runs;
+`reports/` holds Reports 1 and 2 and the test protocol.
+
+A second design (version 2, branch `design-v2`) was tried afterwards and did not improve on this model; see
+Reports 3 and 4 on that branch.
 
 ## Pre-modeling outcomes
 
@@ -158,7 +195,7 @@ Tests (no internet needed):
 pytest
 ```
 
-The test period (2020 onward) is sealed in this phase: no step reads results from it.
+No pipeline step reads the test period (2020 onward); it was scored once by `experiments/scripts/test_eval.py`.
 
 **After editing `results/volume_corrections.csv`,** rerun steps 2 to 8 in order; each step reads the files
 of the step before it.

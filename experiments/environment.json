@@ -1,0 +1,24 @@
+{
+  "recorded": "2026-12-21",
+  "round1_runs": "not recorded; current environment shown",
+  "note": "WSL environment ~/ml-env; its torch was installed 2026-12-19, before the round 1 runs, but no run log records versions. Baselines in this repository are computed on Windows (CPU).",
+  "python": "3.12.3",
+  "torch": "2.16.0+cu135",
+  "cuda": "13.5",
+  "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "libraries": {
+    "numpy": "2.5.5",
+    "pandas": "2.3.3",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "arch": "9.0.0",
+    "statsmodels": "0.15.0"
+  },
+  "differs_from_requirements_txt": [
+    "torch 2.11.0",
+    "numpy 1.26.4",
+    "scipy 1.17.0",
+    "scikit-learn 1.8.0",
+    "statsmodels 0.14.6"
+  ]
+}

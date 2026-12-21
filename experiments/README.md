@@ -12,6 +12,12 @@ Test period (2020+) was scored once, with frozen weights (`reports/test_protocol
   Final model = `gate50_s42/43/44`; comparison model = `combo_s42/43/44`.
 - `dm/` validation Diebold–Mariano tables · `logs/` console output of each script · `runs_overview.csv` one-line-per-setting means.
 
+**How to rerun these scripts.** They read `dynamic_asset_allocation/raw/*.parquet` relative to the working
+folder (in Colab: on Google Drive). Copy `data/raw/funds.parquet`, `vix.parquet` and `irx.parquet` into that
+folder; they are the same snapshot the runs used (checksums in `data/raw/manifest.json`). A missing file makes
+a script download fresh data, which can differ. Do not edit the scripts: they are the record of what ran.
+To check the saved weights without training, use `--from-checkpoints` (see the main README).
+
 Validation NLL (3-seed mean): base 14.32 → combo 14.13 → EWMA-correction 13.32 (DCC-GARCH 13.87).
 Test NLL: DCC-GARCH 21.13, final model 22.22 (p = 0.29); the gap is all 2020.
 The test period is now used: any further model change needs a new, unseen period.
