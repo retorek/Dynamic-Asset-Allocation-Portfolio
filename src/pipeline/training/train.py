@@ -157,17 +157,16 @@ def main() -> None:
     kind, tcfg = cfg["model"]["kind"], cfg["train"]
     train, val = load_data(cfg)
 
-    tables, logs, scores = [], [], {}
+    logs, scores = [], {}
     for seed in tcfg["seeds"]:
         model, log = one_seed(cfg, train, val, seed, args.from_checkpoints)
-        tables.append(predict(model, (*(torch.cat([a, b]) for a, b in zip(train[:-1], val[:-1])),), tcfg["batch_size"]))
-        scores[str(seed)] = mean_nll(tables[-1][len(train[-1]):], val[-1])
+        everything = tuple(torch.cat([a, b]) for a, b in zip(train[:-1], val[:-1]))
+        tables = predict(model, everything, tcfg["batch_size"])              # train then validation, in index.csv order
+        np.save(forecast_dir() / f"transformer_{kind}_s{seed}.npy", tables)
+        scores[str(seed)] = mean_nll(tables[len(train[-1]):], val[-1])
         logs.append(log)
-    ensemble = np.mean(tables, axis=0)
-    np.save(forecast_dir() / f"transformer_{kind}.npy", ensemble)          # train then validation, in index.csv order
     summary = {"kind": kind, "n_parameters": count_parameters(model), "source": args.from_checkpoints or "trained",
-               "val_nll_per_seed": scores, "val_nll_seed_mean": float(np.mean(list(scores.values()))),
-               "val_nll_of_average_table": mean_nll(ensemble[len(train[-1]):], val[-1])}
+               "val_nll_per_seed": scores, "val_nll_seed_mean": float(np.mean(list(scores.values())))}   # round 1 reports this mean of the seeds' scores
     print(json.dumps(summary, indent=2))
     # git-ignored folder on purpose: the committed results/ files are the record of round 1 and stay unchanged
     (forecast_dir() / f"scores_{kind}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
