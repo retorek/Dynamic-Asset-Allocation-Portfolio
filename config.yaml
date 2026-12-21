@@ -39,3 +39,7 @@ train:
   warmup_steps: 100
   grad_clip: 1.0
   seeds: [42, 43, 44]          # one model per seed; the forecast is their average, no seed picking
+portfolio:                     # interface: capped min-variance rule, shown beside the uncapped one
+  max_weight: 0.20
+  bond_group: [TLT, IEF, LQD, HYG]
+  bond_group_max: 0.50
