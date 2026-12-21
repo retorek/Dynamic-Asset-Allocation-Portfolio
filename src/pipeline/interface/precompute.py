@@ -2,9 +2,10 @@
 
     python -m pipeline.interface.precompute
 
-Writes data/app/: days.csv, tables.npz, weights.csv, backtest_daily.csv, meta.json.
+Writes data/app/: days.csv, tables.npz, returns.npz, weights.csv, backtest_daily.csv, meta.json.
 """
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -143,6 +144,29 @@ def check_backtests(cfg: dict, weights: pd.DataFrame, daily: pd.DataFrame) -> No
     assert abs(got.loc["dcc_garch", "ann_vol_pct"] - published.loc["dcc_garch", "ann_vol_pct"]) < 0.01
 
 
+def fund_metadata(tickers: list[str]) -> list[dict]:
+    """Name and asset class of each fund, read from the README table so they are not typed twice."""
+    found = {}
+    for asset_class, funds in re.findall(r"^\| ([^|]+?) \| ([A-Z]{3} \(.+?) \|\r?$",
+                                         (PROJECT_ROOT / "README.md").read_text(encoding="utf-8"), re.M):
+        for ticker, name in re.findall(r"([A-Z]{3}) \((.+?)\)(?:, |$)", funds):
+            found[ticker] = {"ticker": ticker, "name": name[0].upper() + name[1:], "asset_class": asset_class}
+    assert sorted(found) == sorted(tickers), "README fund table differs from config.yaml"
+    return [{**found[t], "order": k} for k, t in enumerate(tickers)]
+
+
+def market_data(dates: pd.DatetimeIndex, tickers: list[str]) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]:
+    """Simple returns (%) and the daily T-bill rate (%) on every trading day, for the live simulation."""
+    returns = pd.read_parquet(clean_dir() / "ret_simple_pct.parquet")[tickers].dropna()   # first day has no return
+    rf = pd.read_parquet(clean_dir() / "irx.parquet").iloc[:, 0].reindex(returns.index) / YEAR
+    R = returns.to_numpy(np.float64)
+    assert np.isfinite(R).all() and np.isfinite(rf.to_numpy()).all()
+    old = np.load(clean_dir() / "returns_pct.npy")
+    sample = np.linspace(0, len(dates) - 1, 50, dtype=int)
+    assert np.allclose(R[returns.index.get_indexer(dates[sample])], old[sample]), "returns differ from returns_pct.npy"
+    return returns.index, R, rf.to_numpy()
+
+
 def main() -> None:
     cfg = load_config()
     R = np.load(clean_dir() / "returns_pct.npy")
@@ -166,18 +190,21 @@ def main() -> None:
 
     out = app_dir()
     irx = pd.read_parquet(clean_dir() / "irx.parquet").iloc[:, 0].reindex(dates).to_numpy()
-    use[["date_t", "split"]].assign(irx_pct=irx[idx]).to_csv(out / "days.csv", index=False)
+    market_dates, returns, rf = market_data(dates, cfg["tickers"])
+    row = market_dates.get_indexer(dates[idx])
+    assert (row >= 0).all() and len(set(row)) == len(row), "every example day needs exactly one returns row"
+    use[["date_t", "split"]].assign(irx_pct=irx[idx], row=row).to_csv(out / "days.csv", index=False)
+    np.savez(out / "returns.npz", dates=market_dates.to_numpy("datetime64[D]"), returns_pct=returns, rf_pct=rf)
     stored = {m: tables[m].astype(np.float32) for m in ["model", *BASELINES]}
-    for name in ["ewma", "model"]:      # daily volatility in %; their ratio is the model's correction factor
-        stored[f"vol_{name}"] = np.sqrt(np.diagonal(stored[name], axis1=1, axis2=2))
     np.savez(out / "tables.npz", **stored)
     weights.to_csv(out / "weights.csv", index=False, date_format="%Y-%m-%d")
     daily.assign(rf_pct=pd.Series(irx / YEAR, index=dates).reindex(daily["date"]).to_numpy()).to_csv(
         out / "backtest_daily.csv", index=False, date_format="%Y-%m-%d")
-    meta = {"tickers": cfg["tickers"], "n_parameters": count_parameters(models[cfg["train"]["seeds"][0]]),
+    meta = {"tickers": cfg["tickers"], "funds": fund_metadata(cfg["tickers"]),
+            "n_parameters": count_parameters(models[cfg["train"]["seeds"][0]]),
             "gate_per_seed": {str(s): float(torch.sigmoid(m.gate.detach())) for s, m in models.items()}}
     (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    print(json.dumps({k: v for k, v in meta.items() if k != "tickers"}, indent=2))
+    print(json.dumps({k: v for k, v in meta.items() if k not in ("tickers", "funds")}, indent=2))
     for f in sorted(out.iterdir()):
         print(f"{f.name}: {f.stat().st_size / 1e6:.2f} MB")
 
