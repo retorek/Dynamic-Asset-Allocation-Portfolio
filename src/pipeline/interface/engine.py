@@ -10,7 +10,17 @@ from scipy.stats import norm
 from pipeline.config import TRADING_DAYS_PER_YEAR as YEAR
 from pipeline.evaluation.backtest import equal_weights, min_variance_weights
 
-STRATEGIES = ["custom", "min_variance", "risk_target", "equal_weight"]
+MONTHS_A_YEAR = 12  # holding periods of 21 trading days
+
+# starting points offered to the user: name -> (strategy, weights in %); these are inputs, not results
+PRESETS = {
+    "Balanced 60/40": ("custom", {"SPY": 35, "EFA": 15, "EEM": 10, "IEF": 20, "TLT": 10, "LQD": 10}),
+    "Growth 80/20": ("custom", {"SPY": 35, "QQQ": 20, "EFA": 15, "EEM": 10, "IEF": 10, "LQD": 10}),
+    "Defensive 30/70": ("custom", {"SPY": 20, "EFA": 10, "IEF": 35, "TLT": 15, "LQD": 15, "GLD": 5}),
+    "Equal weight": ("equal_weight", {}),
+    "Lowest predicted risk": ("min_variance", {}),
+    "Start from scratch": ("custom", {}),
+}
 
 
 # ---------- allocation rules ----------
@@ -101,13 +111,45 @@ def simulate(R: np.ndarray, rf: np.ndarray, sigma_at, target_at, start: int, end
             "log": log, "turnovers": np.array(turnovers), "weights": np.array(weights)}
 
 
-def band(out: dict, level: float) -> tuple[np.ndarray, np.ndarray]:
-    """Predicted range for every simulated day: the period's starting value +/- z x sigma over the holding period."""
+def cone(out: dict, horizon: int, level: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Predicted range widening from each rebalance date: value x (1 +/- z x daily sigma x sqrt(day)).
+
+    Returns (rows, low, high); each period starts again at its rebalance row, so rows repeat there.
+    """
     z = norm.ppf(level)
-    counts = [p["days"] for p in out["log"]]
-    mid = np.repeat([p["value"] for p in out["log"]], counts)
-    half = np.repeat([z * p["sigma_h"] * p["value"] for p in out["log"]], counts)
-    return mid - half, mid + half
+    rows, low, high = [], [], []
+    for p in out["log"]:
+        d = np.arange(p["days"] + 1)
+        half = z * p["sigma_h"] / np.sqrt(horizon) * np.sqrt(d)
+        rows.append(p["row"] + d)
+        low.append(p["value"] * (1 - half))
+        high.append(p["value"] * (1 + half))
+    return np.concatenate(rows), np.concatenate(low), np.concatenate(high)
+
+
+def truncate(out: dict, months: int) -> dict:
+    """The first holding periods of a finished run, so it can be replayed without computing it again."""
+    n = sum(p["days"] for p in out["log"][:months])
+    return {"rows": out["rows"][:n + 1], "values": out["values"][:n + 1], "daily": out["daily"][:n],
+            "log": out["log"][:months], "turnovers": out["turnovers"][:months], "weights": out["weights"][:months]}
+
+
+def risk_sentence(sigma_h: float, var: float, capital: float, level: float) -> str:
+    """The forecast in one plain sentence."""
+    return (f"Over the next month, this portfolio is expected to move by about ±{100 * sigma_h:.1f}% "
+            f"(about USD {sigma_h * capital:,.0f}). In a bad month (1 in {1 / (1 - level):.0f}), "
+            f"it could lose more than USD {var:,.0f}.")
+
+
+def result_sentence(m: dict, capital: float) -> str:
+    """A finished (or half played) simulation in one plain sentence; no yearly rate from less than a year."""
+    n, months = m["breaches"], m["months"]
+    exceeded = f"The bad-month estimate was exceeded {n} {'time' if n == 1 else 'times'} in {months} " \
+               f"{'month' if months == 1 else 'months'}"
+    start = f"USD {capital:,.0f} became USD {m['final_value']:,.0f}"
+    if months < MONTHS_A_YEAR:
+        return f"{start} ({100 * (m['final_value'] / capital - 1):+.1f}% so far). {exceeded}."
+    return f"{start} ({m['ann_return']:.1f}% a year). {exceeded} (about {m['expected_breaches']:.0f} expected)."
 
 
 def summary(out: dict, rf: np.ndarray, level: float) -> dict:
@@ -122,5 +164,6 @@ def summary(out: dict, rf: np.ndarray, level: float) -> dict:
             "max_drawdown": float((values / np.maximum.accumulate(values) - 1).min() * 100),
             "worst_month": float(min((p["pnl"] / p["value"] for p in full), default=np.nan) * 100),
             "breaches": sum(p["breach"] for p in full),
+            "months": len(full),
             "expected_breaches": (1 - level) * len(full),
             "turnover": float(out["turnovers"][1:].mean() * 100) if len(out["turnovers"]) > 1 else 0.0}

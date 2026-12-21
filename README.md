@@ -214,15 +214,17 @@ python -m pipeline.interface.precompute
 streamlit run src/pipeline/interface/app.py
 ```
 
+A guided tool in three steps. A preset takes four clicks to a simulation result.
+
 | Page | Shows |
 |---|---|
-| Portfolio Risk | holdings, predicted volatility, value-at-risk and expected shortfall for the next 21 trading days, risk contribution by fund, the same portfolio under five risk models, what then happened, a minimum-variance suggestion |
-| Market Risk Map | each fund's predicted volatility, the correlation forecast (and what the network adds to EWMA), the volatility corrections |
-| Simulation | the portfolio and up to two benchmarks run through history: value with the predicted range, drawdown, summary, rebalance log |
-| About the Model | architecture figure, parameter count, scores against DCC-GARCH |
+| 1 Build | preset portfolios, an editor for the funds held, weights by asset class, capital and as-of date |
+| 2 Check risk | the forecast in one sentence, three key figures, what drives the risk, what then happened (on request), the lowest-risk mix; details for analysts: five risk models, volatility by fund, correlations, the EWMA correction, diversification |
+| 3 Simulate | the portfolio and a benchmark run month by month or to the end, with the predicted range; details: drawdown, full summary, rebalance log |
+| About | architecture figure, parameter count, scores against DCC-GARCH |
 
-The sidebar sets capital, as-of date, risk model, allocation strategy (custom, minimum variance, risk target,
-equal weight) and rebalancing. The risk target and the suggestion are illustrations, not investment advice.
+"Advanced settings" in the sidebar holds the risk model, rebalancing, the weight cap, the target-risk option and
+a second benchmark. Suggested mixes are illustrations, not investment advice.
 
 **Data read:** `data/app/` (written by `precompute` from `data/raw/`, the baselines and the seed 42 to 44 weights),
 `experiments/runs_overview.csv`, `results/scores.csv`, `reports/test_results/forecast_scores.csv`,

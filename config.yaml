@@ -48,6 +48,7 @@ portfolio:                     # interface: capped min-variance rule, shown besi
 simulator:                     # interface only
   capital: 100000              # default starting amount, USD
   var_level: 0.95              # value-at-risk and expected-shortfall confidence
+  covid_date: 2020-02-20       # quick pick: just before the crash
   events:                      # shaded on the simulation charts: [name, first day, last day]
-    - [March 2020 crash, 2020-02-19, 2020-03-23]
-    - [2022 rate shock, 2022-01-03, 2022-10-24]
+    - [Covid crash, 2020-02-19, 2020-03-23]
+    - [2022 rates, 2022-01-03, 2022-10-24]

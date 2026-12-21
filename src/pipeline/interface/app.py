@@ -1,4 +1,4 @@
-"""Portfolio Risk Simulator: build a portfolio, see the risk forecast for it, run it through the test period.
+"""Portfolio Risk Simulator: build a portfolio, check its predicted risk, run it through the test period.
 
     streamlit run src/pipeline/interface/app.py
 
@@ -24,29 +24,40 @@ NAVY, SLATE, RED, GREY, GREEN = "#0B2545", "#3E5C76", "#B23A3A", "#8C8C8C", "#2E
 NAMES = {"model": "Transformer model (EWMA-corrected)", "dcc_garch": "DCC-GARCH", "ewma": "EWMA",
          "ledoit_wolf": "Ledoit–Wolf", "historical": "Historical", "equal_weight": "Equal weight"}
 COLORS = {"model": NAVY, "dcc_garch": SLATE, "ewma": "#B08D3C", "ledoit_wolf": "#6B8F71",
-          "historical": GREY, "equal_weight": "#BDBDBD"}
+          "historical": GREY, "equal_weight": GREY}
+MODELS = ["model", "dcc_garch", "ewma", "ledoit_wolf", "historical"]
+SHORT = {"model": "Transformer", "dcc_garch": "DCC-GARCH", "ewma": "EWMA", "ledoit_wolf": "Ledoit–Wolf",
+         "historical": "Historical"}
+MODEL_NOTES = """**Transformer**: this project's model. **DCC-GARCH** (dynamic conditional correlation): a standard
+statistical model of changing volatility and correlation. **EWMA** (exponentially weighted moving average): recent days
+count more. **Ledoit–Wolf**: the last three months, with the noise shrunk. **Historical**: the last three months as they
+were."""
+STEPS = ["1 Build", "2 Check risk", "3 Simulate"]
+NONE = "None"
 FONT = "'Source Sans 3', 'Source Sans Pro', 'Source Sans', sans-serif"
 CSS = """<style>
 #MainMenu, footer, .stAppDeployButton, [data-testid="stDecoration"], [data-testid="stMainMenu"] {display: none}
 h1 {font-family: 'Source Serif 4', 'Source Serif Pro', 'Source Serif', Georgia, serif; font-weight: 600; color: #0B2545}
-.block-container {padding-top: 3.5rem}
-.strip {display: flex; justify-content: space-between; border-bottom: 2px solid #0B2545; padding-bottom: 4px; color: #0B2545}
+.block-container {padding-top: 3.5rem; padding-bottom: 1rem; max-width: 1100px}
+[data-testid="stMain"] [data-testid="stVerticalBlock"] {gap: .55rem}
+h2, h3 {padding: .3rem 0 0}
+[data-testid="stMetricLabel"] p {white-space: normal}
+.stButton button p {white-space: normal; overflow: visible; text-overflow: clip}
+@media (max-width: 1300px) {      /* laptops: preset buttons three to a row, the chart under the holdings */
+  [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(6)) > [data-testid="stColumn"] {min-width: 30%}
+  [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has([data-testid="stDataFrame"]) > [data-testid="stColumn"] {min-width: 100%}
+}
+.strip {display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;
+        border-bottom: 2px solid #0B2545; padding-bottom: 4px; color: #0B2545; font-variant-numeric: tabular-nums}
 .strip b {font-size: 1.15rem}
-.figs {display: flex; flex-wrap: wrap; border-top: 1px solid #D9D9D4; border-bottom: 1px solid #D9D9D4}
-.figs div {padding: 8px 18px 8px 0}
-.figs span {display: block; font-size: .8rem; color: #5F6670}
-.figs b {font-size: 1.35rem; font-variant-numeric: tabular-nums}
+.strip .steps span {color: #8C8C8C; padding: 0 6px}
+.strip .steps span.on {color: #0B2545; font-weight: 700; border-bottom: 2px solid #0B2545}
+.headline {font-size: 1.3rem; line-height: 1.5; margin: 4px 0 8px}
 table.rt {border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .9rem}
 table.rt th, table.rt td {border: 0; border-bottom: 1px solid #D9D9D4; padding: 3px 10px; text-align: right}
 table.rt th {border-bottom: 1px solid #1B1F24; font-weight: 600}
-table.rt th:first-child, table.rt td:first-child, table.words th:nth-child(2), table.words td:nth-child(2) {text-align: left}
+table.rt th:first-child, table.rt td:first-child {text-align: left}
 </style>"""
-
-MODELS = ["model", "dcc_garch", "ewma", "ledoit_wolf", "historical"]
-SHORT = {"model": "Transformer", "dcc_garch": "DCC-GARCH", "ewma": "EWMA", "ledoit_wolf": "Ledoit–Wolf",
-         "historical": "Historical"}
-STRATEGY_NAMES = {"custom": "Custom", "min_variance": "Minimum variance", "risk_target": "Risk target",
-                  "equal_weight": "Equal weight"}
 
 pio.templates["desk"] = go.layout.Template(layout=dict(
     font=dict(family=FONT, color="#1B1F24", size=13), paper_bgcolor="#FFFFFF", plot_bgcolor="#FFFFFF",
@@ -56,7 +67,7 @@ pio.templates["desk"] = go.layout.Template(layout=dict(
     yaxis=dict(gridcolor="#E6E6E1", zeroline=False, automargin=True)))
 
 
-# ---------- data ----------
+# ---------- data and portfolio ----------
 
 @st.cache_resource     # read-only arrays: cache_data would copy 38 MB on every lookup
 def load_app() -> dict:
@@ -92,15 +103,19 @@ def test_row(date) -> int:
     return int(rows[max(k, 0)])
 
 
-def test_span() -> tuple:
-    """First and last selectable date."""
-    data = load_app()
-    return tuple(data["dates"][data["test_rows"][k]].date() for k in (0, -1))
+def date_of(row: int):
+    """Calendar date of a returns row."""
+    return load_app()["dates"][row].date()
 
 
 def day(row: int) -> str:
     """Date of a returns row as shown everywhere."""
-    return f"{load_app()['dates'][row]:%d %b %Y}"
+    return f"{date_of(row):%d %b %Y}"
+
+
+def rebalance_rows() -> np.ndarray:
+    """Every month's first test day, for the date stepper and quick picks."""
+    return load_app()["test_rows"][::load_config()["horizon"]]
 
 
 def cap_rule(capped: bool) -> tuple | None:
@@ -112,10 +127,10 @@ def cap_rule(capped: bool) -> tuple | None:
 
 
 def settings() -> dict:
-    """The sidebar's portfolio, as one value the pages and the simulation share."""
+    """The user's portfolio, as one value the pages and the simulation share."""
     s = st.session_state
-    return {"model": s["model"], "strategy": s["strategy"], "custom": s["custom"] / 100,
-            "cap": cap_rule(s["capped"]), "target_vol": s["target"]}
+    return {"model": s["model"], "strategy": "risk_target" if s["scale_target"] else s["strategy"],
+            "custom": s["custom"] / 100, "cap": cap_rule(s["capped"]), "target_vol": s["target"]}
 
 
 def target_weights(p: dict, row: int) -> np.ndarray:
@@ -131,24 +146,100 @@ def run_portfolio(p: dict, start: int, end: int, capital: float, rebalance: bool
                            cfg["trading_cost"])
 
 
-def require_valid_weights() -> None:
-    """Custom weights must be a full portfolio before any risk figure means something."""
+def weights_ok() -> bool:
+    """Typed weights must be a full portfolio before any risk figure means something."""
     s = st.session_state
-    if s["strategy"] == "custom" and abs(s["custom"].sum() - 100) > 0.01:
-        st.markdown(f"**The custom weights add up to {s['custom'].sum():.2f}%. Press “Normalise to 100%” in the sidebar.**")
-        st.stop()
+    return s["scale_target"] or s["strategy"] != "custom" or abs(s["custom"].sum() - 100) <= 0.01
+
+
+def signature() -> tuple:
+    """Everything a result depends on; a revealed outcome or a simulation is only shown while this is unchanged."""
+    s = st.session_state
+    return (test_row(s["asof"]), s["capital"], s["model"], s["rebalance"], s["capped"], s["scale_target"],
+            s["target"], s["strategy"], s["custom"].tobytes())
+
+
+# ---------- state changes (button and widget callbacks) ----------
+
+def init_state() -> None:
+    """Defaults, and keep the values of controls that are not on screen."""
+    cfg, s = load_config(), st.session_state
+    rows = load_app()["test_rows"]
+    if "custom" not in s:
+        s["version"] = 0
+        choose("Balanced 60/40")
+    defaults = {"capital": float(cfg["simulator"]["capital"]), "asof": date_of(rows[-1]), "model": "model",
+                "rebalance": True, "capped": False, "target": float(cfg["portfolio"]["risk_target_default"]),
+                "sim_start": date_of(rows[0]), "sim_end": date_of(rows[-1]), "bench": "Equal weight", "bench2": NONE,
+                "all_vol": False, "all_corr": False, "minus": False}
+    for key, value in defaults.items():
+        s[key] = s.get(key, value)   # re-assigning stops Streamlit dropping values of controls not drawn last run
+
+
+def set_custom(weights_pct: np.ndarray, name: str = "Custom") -> None:
+    """The user now holds these typed weights; rebuild the editor around them."""
+    s = st.session_state
+    s.update(strategy="custom", preset=name, scale_target=False, custom=weights_pct)
+    s["listed"] = [int(i) for i in np.flatnonzero(weights_pct > 0)]
+    s["version"] += 1
+
+
+def choose(name: str) -> None:
+    """Start from a preset."""
+    tickers = load_config()["tickers"]
+    strategy, weights = engine.PRESETS[name]
+    set_custom(np.array([float(weights.get(t, 0)) for t in tickers]), name)
+    st.session_state["strategy"] = strategy
+
+
+def apply_edits(shown: list, base: np.ndarray) -> None:
+    """Editing or deleting a row of the holdings turns the portfolio into a custom one."""
+    s = st.session_state
+    change = s[f"editor{s['version']}"]
+    weights = base.copy()
+    for row, values in change["edited_rows"].items():
+        if "Weight (%)" in values:
+            weights[shown[int(row)]] = max(values["Weight (%)"] or 0.0, 0.0)
+    removed = [shown[i] for i in change["deleted_rows"]]
+    removed += [shown[int(r)] for r, v in change["edited_rows"].items() if v.get("Weight (%)") == 0]
+    weights[removed] = 0.0
+    set_custom(weights)
+    s["listed"] = [i for i in shown if i not in removed]
+
+
+def add_fund(shown: list, base: np.ndarray) -> None:
+    """Put another fund in the holdings, at zero until the user types a weight."""
+    s = st.session_state
+    if s["add"] is not None:
+        set_custom(base)
+        s["listed"] = [*shown, s["add"]]
+        s["add"] = None
+
+
+def scale_to_full(base: np.ndarray) -> None:
+    """Make the typed weights add up to 100%."""
+    if base.sum() > 0:
+        set_custom(base * 100 / base.sum())
+
+
+def set_asof(date) -> None:
+    """Move the as-of date from a button."""
+    st.session_state["asof"] = date
+
+
+def open_month() -> None:
+    """A month picked in the rebalance log opens in step 2."""
+    s = st.session_state
+    if s["month"] is not None:
+        set_asof(date_of(s["month"]))
+        s["go_to_risk"] = True
 
 
 # ---------- page pieces ----------
 
-def table(df: pd.DataFrame, css: str = "rt") -> None:
+def table(df: pd.DataFrame) -> None:
     """A ruled table with right-aligned tabular figures."""
-    st.html(df.to_html(index=False, classes=css, border=0))
-
-
-def figures(items: list) -> None:
-    """A ruled row of key figures."""
-    st.html('<div class="figs">' + "".join(f"<div><span>{k}</span><b>{v}</b></div>" for k, v in items) + "</div>")
+    st.html(df.to_html(index=False, classes="rt", border=0))
 
 
 def chart(fig: go.Figure, height: int, note: str = "") -> None:
@@ -160,187 +251,203 @@ def chart(fig: go.Figure, height: int, note: str = "") -> None:
     st.caption(f"Source: Yahoo Finance; model forecasts. Test period {test[0].year}–{test[-1].year}. {note}")
 
 
-def sorted_bars(labels: list, values: np.ndarray, color, axis: str) -> go.Figure:
+def key_figures(items: list) -> None:
+    """Plain label, value, technical term in small grey text, explanation in the tooltip."""
+    for col, (label, value, term, tip) in zip(st.columns(len(items)), items):
+        col.metric(label, value, help=tip)
+        col.caption(term)
+
+
+def bars(labels: list, values: np.ndarray, color, axis: str) -> go.Figure:
     """Horizontal bars, largest on top."""
     order = np.argsort(values)
     fig = go.Figure(go.Bar(x=values[order], y=np.array(labels)[order], orientation="h",
                            marker_color=color if isinstance(color, str) else list(np.array(color)[order]),
-                           text=[f"{v:.1f}" if abs(v) >= 0.05 else "" for v in values[order]],
-                           textposition="outside", cliponaxis=False, hovertemplate="%{y}: %{x:.2f}<extra></extra>"))
+                           text=[f"{v:.1f}" for v in values[order]], textposition="outside", cliponaxis=False,
+                           hovertemplate="%{y}: %{x:.2f}<extra></extra>"))
+    low, high = min(values.min(), 0), max(values.max(), 0)
+    room = 0.12 * (high - low)                               # room for the labels, also left of negative bars
+    fig.update_xaxes(range=[low - (room if low < 0 else 0), high + room])
     fig.update_layout(xaxis_title=axis)
-    if values.min() < 0:          # keep the label of a negative bar clear of the fund names
-        room = 0.15 * np.ptp(values)
-        fig.update_xaxes(range=[values.min() - room, max(values.max(), 0) + room])
     fig.update_yaxes(showgrid=False)
     return fig
 
 
-def percent(values: np.ndarray) -> list:
-    """Two-decimal strings for a table column."""
-    return [f"{v:.2f}" for v in values]
-
-
-# ---------- sidebar ----------
-
-def set_custom(weights_pct: np.ndarray) -> None:
-    """Replace the custom portfolio and rebuild the editor around it."""
+def strip(current: str) -> None:
+    """Product name, where the user is, and what they hold."""
     s = st.session_state
-    s["custom"] = weights_pct
-    s["version"] += 1
+    steps = "—".join(f'<span class="{"on" if step == current else ""}">{step}</span>' for step in STEPS)
+    name = f"Target risk {s['target']:g}%" if s["scale_target"] else s["preset"]
+    st.html(f'<div class="strip"><b>Portfolio Risk Simulator</b><span class="steps">{steps}</span>'
+            f'<span>{name} · USD {s["capital"]:,.0f} · as of {day(test_row(s["asof"]))}</span></div>')
 
 
-def apply_edits() -> None:
-    """Keep typed weights when the editor is hidden or rebuilt."""
-    s = st.session_state
-    weights = s["custom"].copy()
-    for row, change in s[f"editor{s['version']}"]["edited_rows"].items():
-        if "Weight (%)" in change:
-            weights[int(row)] = max(change["Weight (%)"] or 0.0, 0.0)
-    set_custom(weights)
-
-
-def normalise() -> None:
-    """Scale the typed weights to a fully invested portfolio."""
-    total = st.session_state["custom"].sum()
-    if total > 0:
-        set_custom(st.session_state["custom"] * 100 / total)
-
-
-def adopt(w: np.ndarray) -> None:
-    """Take the suggested portfolio over as the user's own."""
-    st.session_state["strategy"] = "custom"
-    set_custom(100 * w / w.sum())
-
-
-def set_asof(date) -> None:
-    """Move the as-of date from a button."""
-    st.session_state["asof"] = date
-
-
-def init_state() -> None:
-    """Defaults, and keep the values of controls that are not on screen."""
+def advanced() -> None:
+    """Choices most users never need."""
     cfg, s = load_config(), st.session_state
-    first, last = test_span()
-    n = len(cfg["tickers"])
-    defaults = {"capital": float(cfg["simulator"]["capital"]), "asof": last, "model": "model",
-                "strategy": "min_variance", "capped": False, "target": float(cfg["portfolio"]["risk_target_default"]),
-                "rebalance": True, "sim_start": first, "sim_end": last,
-                "benchmarks": ["Equal weight", benchmark_name("dcc_garch")]}
-    for key, value in defaults.items():
-        s[key] = s.get(key, value)   # re-assigning stops Streamlit dropping values of controls not drawn last run
-    s.setdefault("custom", np.full(n, 100 / n))
-    s.setdefault("version", 0)
-
-
-def sidebar() -> None:
-    """The portfolio, shared by all pages."""
-    cfg, s = load_config(), st.session_state
-    first, last = test_span()
-    with st.sidebar:
-        st.number_input("Capital (USD)", min_value=1.0, step=10000.0, format="%.0f", key="capital")
-        st.date_input("As-of date", min_value=first, max_value=last, key="asof", format="DD/MM/YYYY")
-        st.caption(f"Forecast of {day(test_row(s['asof']))}. Test-period days only.")
-        st.selectbox("Risk model", MODELS, format_func=NAMES.get, key="model")
-        st.radio("Allocation strategy", engine.STRATEGIES, format_func=STRATEGY_NAMES.get, key="strategy")
-        if s["strategy"] in ("min_variance", "risk_target"):
-            pf = cfg["portfolio"]
-            caps = {False: "No cap", True: f"{pf['max_weight']:.0%} per fund, {pf['bond_group_max']:.0%} bonds"}
-            st.radio("Cap", [False, True], format_func=caps.get, key="capped")
-        if s["strategy"] == "risk_target":
-            low, high = cfg["portfolio"]["risk_target_range"]
-            st.slider("Target annualised volatility (%)", float(low), float(high), step=0.5, key="target")
-            st.caption("An illustration of risk targeting, not investment advice.")
-        if s["strategy"] == "custom":
-            st.data_editor(pd.DataFrame({"Fund": cfg["tickers"], "Weight (%)": s["custom"]}), hide_index=True,
-                           height=320, disabled=["Fund"], key=f"editor{s['version']}", on_change=apply_edits,
-                           column_config={"Weight (%)": st.column_config.NumberColumn(format="%.2f")})
-            st.caption(f"Total {s['custom'].sum():.2f}%")
-            st.button("Normalise to 100%", on_click=normalise)
+    with st.sidebar.expander("Advanced settings"):
+        st.selectbox("Risk model", MODELS, format_func=NAMES.get, key="model",
+                     help="The method used to predict how the funds move and move together (covariance forecast).")
+        st.caption("The model used for forecasts and for the lowest-risk mix. The default is this project's model.")
         st.radio("Rebalancing", [True, False], key="rebalance",
-                 format_func=lambda v: f"Every {cfg['horizon']} trading days" if v else "Buy and hold")
+                 format_func=lambda v: "Every month (21 trading days)" if v else "Buy and hold")
+        pf = cfg["portfolio"]
+        caps = {False: "No cap", True: f"{pf['max_weight']:.0%} per fund, {pf['bond_group_max']:.0%} bonds"}
+        st.radio("Lowest-risk mix: weight cap", [False, True], format_func=caps.get, key="capped")
+        st.toggle("Scale to a target risk (holds cash)", key="scale_target",
+                  help="Replaces your holdings with the lowest-risk mix, scaled down with cash to the target. "
+                       "An illustration, not investment advice.")
+        if s["scale_target"]:
+            low, high = pf["risk_target_range"]
+            st.slider("Target yearly fluctuation (%)", float(low), float(high), step=0.5, key="target")
+        st.selectbox("Second benchmark", [NONE, *benchmarks()], key="bench2")
 
 
-# ---------- page 1 ----------
-
-def holdings_table(w: np.ndarray, sigma: np.ndarray, capital: float) -> None:
-    """What is held, what it is worth and how volatile each fund is expected to be."""
-    data = load_app()
-    funds = data["meta"]["funds"]
-    order = np.argsort(-w)
-    vol = np.sqrt(np.diag(sigma) * YEAR)
-    out = pd.DataFrame({"Fund": [funds[i]["ticker"] for i in order],
-                        "Asset class": [funds[i]["asset_class"] for i in order],
-                        "Weight (%)": percent(100 * w[order]),
-                        "Value (USD)": [f"{capital * w[i]:,.0f}" for i in order],
-                        "Predicted volatility (% p.a.)": percent(vol[order])})
-    cash = 1 - w.sum()
-    if cash > 1e-6:
-        out.loc[len(out)] = ["Cash", "T-bill", f"{100 * cash:.2f}", f"{capital * cash:,.0f}", f"{0:.2f}"]
-    table(out, "rt words")
+def require_portfolio(pages: dict) -> None:
+    """Steps 2 and 3 need a complete portfolio."""
+    if not weights_ok():
+        st.markdown("**Your weights do not add up to 100% yet.**")
+        if st.button("← Back to step 1"):
+            st.switch_page(pages["build"])
+        st.stop()
 
 
-def outcome(p: dict, w: np.ndarray, row: int, capital: float) -> None:
-    """The month that followed, for the same holdings."""
-    data, H = load_app(), load_config()["horizon"]
-    st.subheader("What actually happened")
-    if row + H >= len(data["R"]):
-        st.caption("The following month is not yet in the data.")
-        return
-    real = run_portfolio({**p, "strategy": "custom", "custom": w}, row, row + H, capital, False)["log"][0]
-    color = GREEN if real["pnl"] >= 0 else RED
-    figures([("Period", f"{day(row)} – {day(row + H)}"),
-             ("Realised volatility (p.a.)", f"{real['real_vol']:.2f}%"),
-             ("Profit or loss", f'<font color="{color}">USD {real["pnl"]:+,.0f}</font>'),
-             ("Loss beyond predicted VaR", "Yes" if real["breach"] else "No")])
+# ---------- step 1 ----------
 
-
-def suggestion(sigma: np.ndarray, w: np.ndarray, capped: bool) -> None:
-    """The minimum-variance alternative from the same forecast."""
-    tickers = load_config()["tickers"]
-    st.subheader("Suggestion: minimum variance")
-    st.caption("An illustration from the chosen risk model for the same date, not investment advice.")
-    best = engine.strategy_weights("min_variance", sigma, cap=cap_rule(capped))
-    figures([("Predicted volatility, suggestion", f"{engine.annual_vol(sigma, best):.2f}%"),
-             ("Predicted volatility, your portfolio", f"{engine.annual_vol(sigma, w):.2f}%")])
-    order = [i for i in np.argsort(-best) if best[i] > 5e-4]
-    table(pd.DataFrame({"Fund": [tickers[i] for i in order], "Suggested weight (%)": percent(100 * best[order]),
-                        "Your weight (%)": percent(100 * w[order])}))
-    st.button("Use this portfolio", on_click=adopt, args=(best,))
-
-
-def portfolio_page() -> None:
-    """The risk the chosen model predicts for this portfolio over the next month."""
+def holdings_editor(w: np.ndarray) -> None:
+    """Only the funds held, editable; w is what is shown, as fractions."""
     cfg, s = load_config(), st.session_state
-    st.title("Portfolio Risk")
-    require_valid_weights()
-    tickers, H, level = cfg["tickers"], cfg["horizon"], cfg["simulator"]["var_level"]
-    row, capital, p = test_row(s["asof"]), s["capital"], settings()
-    sigma, w = sigma_at(p["model"], row), target_weights(p, row)
-    risk = engine.risk_figures(w, sigma, capital, H, level)
-    st.markdown(f"{STRATEGY_NAMES[p['strategy']]} · risk model: {NAMES[p['model']]} · next {H} trading days")
-    figures([("Annualised volatility", f"{risk['ann_vol']:.2f}%"),
-             (f"1-month {level:.0%} value-at-risk", f"USD {risk['var']:,.0f}"),
-             (f"1-month {level:.0%} expected shortfall", f"USD {risk['es']:,.0f}"),
-             ("Effective number of funds", f"{risk['effective_funds']:.1f}")])
+    funds = load_app()["meta"]["funds"]
+    computed = s["scale_target"] or s["strategy"] != "custom"
+    shown = [int(i) for i in np.flatnonzero(w > 5e-4)] if computed else s["listed"]
+    base = 100 * w
+    st.data_editor(
+        pd.DataFrame({"Fund": [f"{funds[i]['ticker']} — {funds[i]['name']}" for i in shown],
+                      "Asset class": [funds[i]["asset_class"] for i in shown],
+                      "Weight (%)": [float(base[i]) for i in shown],
+                      "Value (USD)": [f"{s['capital'] * w[i]:,.0f}" for i in shown]}),
+        hide_index=True, num_rows="delete", disabled=["Fund", "Asset class", "Value (USD)"],
+        key=f"editor{s['version']}", on_change=apply_edits, args=(shown, base), width="stretch",
+        column_config={"Weight (%)": st.column_config.NumberColumn(format="%.2f")})
+    others = [i for i in range(len(cfg["tickers"])) if i not in shown]
+    st.selectbox("Add a fund", others, index=None, key="add", placeholder="Choose a fund to add",
+                 format_func=lambda i: f"{funds[i]['ticker']} — {funds[i]['name']} ({funds[i]['asset_class']})",
+                 on_change=add_fund, args=(shown, base))
+    cash = 100 - base.sum()
+    st.markdown(f"**Total {base.sum():.2f}%**" + (f" · cash {cash:.2f}%" if s["scale_target"] else ""))
+    if not weights_ok():
+        st.markdown(f"The weights must add up to 100% before you go on (now {base.sum():.2f}%).")
+        st.button("Scale to 100%", on_click=scale_to_full, args=(base,))
 
+
+def capital_and_date() -> None:
+    """How much, and on which day of the test period."""
+    cfg = load_config()
+    rows = load_app()["test_rows"]
+    left, right = st.columns(2)
+    left.number_input("Capital (USD)", min_value=1.0, step=10000.0, format="%.0f", key="capital")
+    right.date_input("As-of date", min_value=date_of(rows[0]), max_value=date_of(rows[-1]), key="asof",
+                     format="DD/MM/YYYY", help="The day you look at the portfolio; only data up to it is used.")
+    covid = test_row(cfg["simulator"]["covid_date"])
+    year = cfg["simulator"]["events"][1][1].year
+    shock = next(int(r) for r in rebalance_rows() if date_of(r).year == year)
+    picks = [(f"Just before the Covid crash ({day(covid)})", covid),
+             (f"Start of the {year} rate shock", shock), ("Latest available", int(rows[-1]))]
+    for col, (label, row) in zip(st.columns(3), picks):
+        col.button(label, on_click=set_asof, args=(date_of(row),), width="stretch")
+
+
+def build_page(pages: dict) -> None:
+    """Choose a starting point, adjust it, pick capital and date."""
+    cfg, s = load_config(), st.session_state
+    st.title("Build your portfolio")
+    rows = load_app()["test_rows"]
+    st.markdown("See how much a portfolio of funds is expected to move over the next month, then run it forward "
+                f"through history. It covers only the test period {date_of(rows[0]).year}–{date_of(rows[-1]).year}, "
+                "which the model never saw during training or tuning.")
+    st.caption("Illustration, not investment advice.")
+    st.subheader("Choose a starting point")
+    for col, name in zip(st.columns(len(engine.PRESETS)), engine.PRESETS):
+        chosen = name == s["preset"] and not s["scale_target"]
+        col.button(name, on_click=choose, args=(name,), width="stretch", type="primary" if chosen else "secondary")
+
+    p = settings()
+    w = target_weights(p, test_row(s["asof"]))
     left, right = st.columns([3, 2])
     with left:
         st.subheader("Holdings")
-        holdings_table(w, sigma, capital)
+        holdings_editor(w)
     with right:
-        st.subheader("Risk contribution by fund")
-        show = w > 5e-4
-        chart(sorted_bars([t for t, k in zip(tickers, show) if k], 100 * risk["contribution"][show], NAVY,
-                          "Share of portfolio variance (%)"), 120 + 26 * int(show.sum()))
-        st.subheader("Same portfolio, five risk models")
-        vols = np.array([engine.annual_vol(sigma_at(m, row), w) for m in MODELS])
-        chart(sorted_bars([SHORT[m] for m in MODELS], vols, [COLORS[m] for m in MODELS],
-                          "Predicted volatility (% p.a.)"), 260)
-    outcome(p, w, row, capital)
-    suggestion(sigma, w, s["capped"])
+        st.subheader("By asset class")
+        groups = pd.Series(100 * w, index=[f["asset_class"] for f in load_app()["meta"]["funds"]])
+        groups = groups.groupby(level=0).sum()
+        groups = groups[groups > 0.05]
+        if len(groups):
+            chart(bars(list(groups.index), groups.to_numpy(), NAVY, "Weight (%)"), 100 + 34 * len(groups))
+        if p["strategy"] in ("min_variance", "risk_target"):
+            st.caption(f"Computed by the {SHORT[p['model']]} model from the forecast of {day(test_row(s['asof']))}; "
+                       f"recomputed every {cfg['horizon']} trading days in the simulation.")
+    st.subheader("Capital and date")
+    capital_and_date()
+    if st.button("Check the risk →", type="primary", disabled=not weights_ok()):
+        st.switch_page(pages["risk"])
 
 
-# ---------- page 2 ----------
+# ---------- step 2 ----------
+
+def date_stepper(row: int) -> None:
+    """Walk month by month through the rebalance dates."""
+    rows = rebalance_rows()
+    left, middle, right = st.columns([1, 2, 1])
+    for col, label, pick in ((left, "Previous month", rows[rows < row][-1:]), (right, "Next month", rows[rows > row][:1])):
+        col.button(label, disabled=not len(pick), width="stretch", on_click=set_asof,
+                   args=(date_of(pick[0]) if len(pick) else None,))
+    middle.markdown(f"<div style='text-align:center'>Forecast made on <b>{day(row)}</b></div>", unsafe_allow_html=True)
+
+
+def outcome(p: dict, w: np.ndarray, row: int) -> None:
+    """The month that followed, shown only on request."""
+    cfg, s = load_config(), st.session_state
+    H, level = cfg["horizon"], cfg["simulator"]["var_level"]
+    if s.get("revealed") != signature():
+        if st.button("Reveal what happened"):
+            s["revealed"] = signature()
+            st.rerun()
+        return
+    if row + H >= len(load_app()["R"]):
+        st.caption("The following month is not yet in the data.")
+        return
+    out = run_portfolio({**p, "strategy": "custom", "custom": w}, row, row + H, s["capital"], False)
+    real = out["log"][0]
+    color = GREEN if real["pnl"] >= 0 else RED
+    st.subheader(f"What happened, {day(row)} – {day(row + H)}")
+    st.markdown(f"<div class='headline'>Result <b style='color:{color}'>USD {real['pnl']:+,.0f}</b>, with a yearly "
+                f"fluctuation of <b>{real['real_vol']:.1f}%</b>. The loss was {'' if real['breach'] else 'not '}worse "
+                "than the bad-month estimate.</div>", unsafe_allow_html=True)
+    rows, low, high = engine.cone(out, H, level)
+    fig = cone_figure(rows, low, high)
+    fig.add_scatter(x=load_app()["dates"][out["rows"]], y=out["values"], name="Your portfolio",
+                    line=dict(color=NAVY, width=2.2), hovertemplate="USD %{y:,.0f}")
+    fig.update_layout(yaxis_title="Value (USD)")
+    chart(fig, 260)
+
+
+def lowest_risk_mix(sigma: np.ndarray, w: np.ndarray, capped: bool) -> None:
+    """One line of comparison, the weights on demand."""
+    tickers = load_config()["tickers"]
+    best = engine.strategy_weights("min_variance", sigma, cap=cap_rule(capped))
+    st.markdown(f"The lowest-risk mix the model finds for this date: expected yearly fluctuation "
+                f"**{engine.annual_vol(sigma, best):.1f}%** (yours: {engine.annual_vol(sigma, w):.1f}%). "
+                "An illustration, not investment advice.")
+    left, right = st.columns([5, 1])
+    mix = np.where(best > 5e-4, best, 0)
+    right.button("Use this mix", on_click=set_custom, args=(100 * mix / mix.sum(), "Lowest-risk mix"), width="stretch")
+    with left.expander("Show its weights"):
+        order = [i for i in np.argsort(-best) if best[i] > 0.005]
+        table(pd.DataFrame({"Fund": [tickers[i] for i in order],
+                            "Lowest-risk mix (%)": [f"{100 * best[i]:.1f}" for i in order],
+                            "Yours (%)": [f"{100 * w[i]:.1f}" for i in order]}))
+
 
 def correlation(model: str, row: int) -> np.ndarray:
     """Correlations implied by one forecast."""
@@ -349,249 +456,292 @@ def correlation(model: str, row: int) -> np.ndarray:
     return sigma / np.outer(d, d)
 
 
-def date_steps(row: int) -> None:
-    """Walk through the rebalance dates to watch the risk map change."""
-    data = load_app()
-    rows = data["test_rows"][::load_config()["horizon"]]
-    left, middle, right = st.columns([1, 2, 1])
-    for col, label, pick in ((left, "Previous rebalance date", rows[rows < row][-1:]),
-                             (right, "Next rebalance date", rows[rows > row][:1])):
-        col.button(label, disabled=not len(pick), width="stretch", on_click=set_asof,
-                   args=(data["dates"][pick[0]].date() if len(pick) else None,))
-    middle.markdown(f"<div style='text-align:center'>Forecast made on <b>{day(row)}</b></div>", unsafe_allow_html=True)
-
-
-def riskmap_page() -> None:
-    """What the model expects for each fund and for how they move together."""
-    cfg, s = load_config(), st.session_state
-    st.title("Market Risk Map")
-    tickers, row, model = cfg["tickers"], test_row(s["asof"]), s["model"]
-    date_steps(row)
-
-    st.subheader("Volatility by fund")
+def details(p: dict, w: np.ndarray, row: int, risk: dict) -> None:
+    """Everything an analyst may want, closed by default."""
+    tickers = load_config()["tickers"]
     groups = [f["asset_class"] for f in load_app()["meta"]["funds"]]
-    fig = go.Figure()
-    for m in dict.fromkeys(["model", "ewma", "dcc_garch", model]):
-        fig.add_bar(y=[groups, tickers], x=np.sqrt(np.diag(sigma_at(m, row)) * YEAR), name=NAMES[m], orientation="h",
-                    marker_color=COLORS[m], hovertemplate="%{x:.2f}% p.a.")
-    fig.update_layout(barmode="group", xaxis_title="Annualised volatility (% p.a.)", legend_traceorder="normal")
-    fig.update_yaxes(autorange="reversed", showgrid=False)
-    fig.update_xaxes(showgrid=True, gridcolor="#E6E6E1")
-    chart(fig, 820)
+    held = [int(i) for i in np.flatnonzero(w > 5e-4)]
+    s = st.session_state
+    st.subheader("Details for analysts")
+    with st.expander("Same portfolio under five risk models"):
+        vols = np.array([engine.annual_vol(sigma_at(m, row), w) for m in MODELS])
+        chart(bars([SHORT[m] for m in MODELS], vols, [COLORS[m] for m in MODELS],
+                   "Expected yearly fluctuation (%)"), 260)
+        st.markdown(MODEL_NOTES)
+    with st.expander("Forecast volatility by fund"):
+        st.toggle("Show all 20 funds", key="all_vol")
+        pick = list(range(len(tickers))) if s["all_vol"] else held
+        fig = go.Figure()
+        for m in dict.fromkeys(["model", "ewma", "dcc_garch", p["model"]]):
+            vol = np.sqrt(np.diag(sigma_at(m, row)) * YEAR)
+            fig.add_bar(y=[[groups[i] for i in pick], [tickers[i] for i in pick]], x=vol[pick], name=SHORT[m],
+                        orientation="h", marker_color=COLORS[m], hovertemplate="%{x:.2f}%")
+        fig.update_layout(barmode="group", xaxis_title="Expected yearly fluctuation (%)", legend_traceorder="normal")
+        fig.update_yaxes(autorange="reversed", showgrid=False)
+        chart(fig, 140 + 40 * len(pick))
+    with st.expander("Forecast correlations"):
+        st.toggle("Show all 20 funds", key="all_corr")
+        st.toggle("Show model minus EWMA (what the network added)", key="minus")
+        pick = list(range(len(tickers))) if s["all_corr"] else held
+        z = correlation("model", row) - correlation("ewma", row) if s["minus"] else correlation(p["model"], row)
+        z = z[np.ix_(pick, pick)]
+        top = float(np.abs(z).max()) or 1.0 if s["minus"] else 1.0
+        names = [tickers[i] for i in pick]
+        fig = go.Figure(go.Heatmap(z=z, x=names, y=names, zmin=-top, zmax=top, xgap=1, ygap=1,
+                                   colorscale=[[0, SLATE], [0.5, "#FFFFFF"], [1, RED]],
+                                   hovertemplate="%{y} / %{x}: %{z:.2f}<extra></extra>"))
+        fig.update_yaxes(autorange="reversed", showgrid=False, scaleanchor="x")
+        chart(fig, 520)
+    with st.expander("How the model corrected EWMA"):
+        st.markdown("The model starts from the EWMA volatility of each fund and multiplies it by a correction factor: "
+                    "above 1 it expects more movement than EWMA does, below 1 less.")
+        ewma, fixed = (np.sqrt(np.diag(sigma_at(m, row)) * YEAR) for m in ("ewma", "model"))
+        factor = fixed / ewma
+        order = np.argsort(-np.abs(np.log(factor)))
+        table(pd.DataFrame({"Fund": np.array(tickers)[order], "EWMA volatility (% a year)": [f"{v:.2f}" for v in ewma[order]],
+                            "Model volatility (% a year)": [f"{v:.2f}" for v in fixed[order]],
+                            "Correction factor": [f"{v:.3f}" for v in factor[order]]}))
+    with st.expander("Diversification"):
+        n = risk["effective_funds"]
+        st.markdown(f"Effective number of funds: **{n:.1f}**. The money is spread like holding {n:.1f} equally risky, "
+                    "independent funds in equal amounts.")
 
-    st.subheader("Correlation forecast")
-    minus = st.toggle("Show model minus EWMA (the part the network learned)")
-    z = correlation("model", row) - correlation("ewma", row) if minus else correlation(model, row)
-    top = float(np.abs(z).max()) if minus else 1.0
-    fig = go.Figure(go.Heatmap(z=z, x=tickers, y=tickers, zmin=-top, zmax=top, xgap=1, ygap=1,
-                               colorscale=[[0, SLATE], [0.5, "#FFFFFF"], [1, RED]],
-                               colorbar_title="Difference" if minus else "Correlation",
-                               hovertemplate="%{y} / %{x}: %{z:.2f}<extra></extra>"))
-    fig.update_yaxes(autorange="reversed", showgrid=False, scaleanchor="x")
-    chart(fig, 640, f"Model shown: {NAMES['model' if minus else model]}.")
 
-    st.subheader("Volatility correction")
-    ewma, corrected = (np.sqrt(np.diag(sigma_at(m, row)) * YEAR) for m in ("ewma", "model"))
-    factor = corrected / ewma
-    order = np.argsort(-np.abs(np.log(factor)))
-    table(pd.DataFrame({"Fund": np.array(tickers)[order], "EWMA volatility (% p.a.)": percent(ewma[order]),
-                        "Model volatility (% p.a.)": percent(corrected[order]),
-                        "Correction factor": [f"{v:.3f}" for v in factor[order]]}))
+def risk_page(pages: dict) -> None:
+    """One sentence, three figures, one chart; the rest on demand."""
+    cfg, s = load_config(), st.session_state
+    st.title("Check the risk")
+    require_portfolio(pages)
+    H, level = cfg["horizon"], cfg["simulator"]["var_level"]
+    row, p = test_row(s["asof"]), settings()
+    sigma, w = sigma_at(p["model"], row), target_weights(p, row)
+    risk = engine.risk_figures(w, sigma, s["capital"], H, level)
+    date_stepper(row)
+    st.markdown(f"<div class='headline'>{engine.risk_sentence(risk['sigma_h'], risk['var'], s['capital'], level)}</div>",
+                unsafe_allow_html=True)
+    key_figures([
+        ("Expected yearly fluctuation", f"{risk['ann_vol']:.1f}%", "annualised volatility",
+         "How much the portfolio's value typically moves over a year, as a percentage."),
+        (f"Bad-month loss (1 in {1 / (1 - level):.0f})", f"USD {risk['var']:,.0f}", f"{level:.0%} value-at-risk, {H} days",
+         "A loss the model expects to be exceeded in only 1 month out of 20."),
+        ("Average loss in those bad months", f"USD {risk['es']:,.0f}", "expected shortfall",
+         f"The average loss in the worst {1 - level:.0%} of months.")])
+    st.subheader("What drives the risk", help="Each fund's share of the total predicted variance.")
+    st.caption("risk contribution")
+    held = w > 5e-4
+    chart(bars([t for t, k in zip(cfg["tickers"], held) if k], 100 * risk["contribution"][held], NAVY,
+               "Share of the portfolio's risk (%)"), 90 + 24 * int(held.sum()),
+          "Share of the portfolio's risk from each fund. A negative value means the fund lowers total risk, "
+          "acting as a hedge.")
+    outcome(p, w, row)
+    lowest_risk_mix(sigma, w, s["capped"])
+    details(p, w, row, risk)
+    if st.button("Simulate from this date →", type="primary"):
+        s["sim_start"] = date_of(row)
+        st.switch_page(pages["simulate"])
 
 
-# ---------- page 3 ----------
-
-def benchmark_name(model: str) -> str:
-    """Label of a minimum-variance benchmark."""
-    return f"Minimum variance · {SHORT[model]}"
-
+# ---------- step 3 ----------
 
 def benchmarks() -> dict:
-    """Name -> (changes to the user's settings, colour, line style)."""
-    out = {"Equal weight": ({"strategy": "equal_weight"}, COLORS["equal_weight"], "dash")}
+    """Name -> changes to the user's settings."""
+    out = {"Equal weight": {"strategy": "equal_weight"}}
     for m in MODELS:
-        out[benchmark_name(m)] = ({"model": m, "strategy": "min_variance"}, COLORS[m],
-                                  "dot" if m == "model" else "solid")
+        out[f"Lowest-risk mix · {SHORT[m]}"] = {"model": m, "strategy": "min_variance"}
     return out
 
 
-def run_simulation() -> None:
-    """Simulate the portfolio and its benchmarks once, on the button."""
-    s, cfg = st.session_state, load_config()
-    start, end = test_row(s["sim_start"]), test_row(s["sim_end"])
-    weights_ok = s["strategy"] != "custom" or abs(s["custom"].sum() - 100) <= 0.01
-    if end <= start or not weights_ok:
-        s.pop("sim", None)
-        return
-    p = settings()
-    runs = [("Your portfolio", NAVY, "solid", run_portfolio(p, start, end, s["capital"], s["rebalance"]))]
-    for name in s["benchmarks"]:
-        change, color, dash = benchmarks()[name]
-        runs.append((name, color, dash, run_portfolio({**p, **change}, start, end, s["capital"], s["rebalance"])))
-    how = f"every {cfg['horizon']} days" if s["rebalance"] else "buy and hold"
-    s["sim"] = {"runs": runs, "text": f"{day(start)} to {day(end)} · {STRATEGY_NAMES[p['strategy']]} · "
-                f"{NAMES[p['model']]} · {how} · USD {s['capital']:,.0f}"}
-
-
-def jump() -> None:
-    """A click on a log row moves the as-of date there."""
+def simulate(start: int, end: int) -> dict:
+    """The portfolio and its benchmarks, computed once per set of inputs."""
     s = st.session_state
-    rows = s["log"]["selection"]["rows"]
-    if rows:
-        set_asof(load_app()["dates"][s["sim"]["runs"][0][3]["log"][rows[0]]["row"]].date())
+    key = (signature(), start, end, s["bench"], s["bench2"])
+    if s.get("sim", {}).get("key") != key:
+        p, names = settings(), dict.fromkeys(n for n in (s["bench"], s["bench2"]) if n != NONE)
+        runs = [("Your portfolio", run_portfolio(p, start, end, s["capital"], s["rebalance"]))]
+        runs += [(n, run_portfolio({**p, **benchmarks()[n]}, start, end, s["capital"], s["rebalance"])) for n in names]
+        s["sim"] = {"key": key, "runs": runs, "shown": 0}
+    return s["sim"]
 
 
-def path_line(fig: go.Figure, run: tuple, y: np.ndarray, hover: str) -> None:
-    """One portfolio's line, in its fixed colour."""
-    name, color, dash, out = run
-    fig.add_scatter(x=load_app()["dates"][out["rows"]], y=y, name=name, mode="lines", hovertemplate=hover,
-                    line=dict(color=color, dash=dash, width=2.2 if name == "Your portfolio" else 1.2))
+def play(start: int, end: int, months: int | None) -> None:
+    """Reveal one more month, or all of them when months is None."""
+    sim = simulate(start, end)
+    total = len(sim["runs"][0][1]["log"])
+    sim["shown"] = total if months is None else min(sim["shown"] + months, total)
 
 
-def value_chart(runs: list, level: float) -> go.Figure:
-    """Portfolio values with the predicted range of the user's portfolio and the days below it."""
-    mine = runs[0][3]
-    low, high = engine.band(mine, level)
-    x = load_app()["dates"][mine["rows"][1:]]
+def cone_figure(rows: np.ndarray, low: np.ndarray, high: np.ndarray) -> go.Figure:
+    """The predicted range as a light navy band."""
+    x = load_app()["dates"][rows]
     fig = go.Figure()
-    fig.add_scatter(x=x, y=low, line=dict(width=0, shape="hv"), showlegend=False, hoverinfo="skip")
-    fig.add_scatter(x=x, y=high, line=dict(width=0, shape="hv"), fill="tonexty", fillcolor="rgba(62,92,118,0.16)",
-                    name="Predicted range (your portfolio)", hoverinfo="skip")
-    for run in runs:
-        path_line(fig, run, run[3]["values"], "USD %{y:,.0f}")
-    below = mine["values"][1:] < low
-    fig.add_scatter(x=x[below], y=mine["values"][1:][below], mode="markers", name="Below predicted range",
-                    marker=dict(color=RED, size=5), hovertemplate="USD %{y:,.0f}")
+    fig.add_scatter(x=x, y=low, line=dict(width=0), showlegend=False, hoverinfo="skip")
+    fig.add_scatter(x=x, y=high, line=dict(width=0), fill="tonexty", fillcolor="rgba(11,37,69,0.13)",
+                    name="Predicted range", hoverinfo="skip")
+    return fig
+
+
+def value_chart(runs: list) -> go.Figure:
+    """Portfolio against benchmark, the predicted range, and the months that broke the estimate."""
+    cfg = load_config()
+    dates = load_app()["dates"]
+    mine = runs[0][1]
+    fig = cone_figure(*engine.cone(mine, cfg["horizon"], cfg["simulator"]["var_level"]))
+    lines = [dict(color=NAVY, width=2.2), dict(color=GREY, width=1.3, dash="dash"), dict(color=SLATE, width=1.3, dash="dot")]
+    for (name, out), line in zip(runs, lines):
+        fig.add_scatter(x=dates[out["rows"]], y=out["values"], name=name, line=line, hovertemplate="USD %{y:,.0f}")
+    ends = [int(np.searchsorted(mine["rows"], p["row"] + p["days"])) for p in mine["log"] if p["breach"]]
+    fig.add_scatter(x=dates[mine["rows"][ends]], y=mine["values"][ends], mode="markers", showlegend=False,
+                    marker=dict(color=RED, size=8), name="Bad month", hovertemplate="USD %{y:,.0f}")
+    first, last = dates[mine["rows"][[0, -1]]]
+    for name, start, end in cfg["simulator"]["events"]:
+        a, b = max(pd.Timestamp(start), first), min(pd.Timestamp(end), last)
+        if a < b:
+            fig.add_vrect(x0=a, x1=b, fillcolor=GREY, opacity=0.12, line_width=0, annotation_text=name,
+                          annotation_position="bottom right", annotation_font_size=11)
     fig.update_layout(yaxis_title="Portfolio value (USD)", hovermode="x unified", xaxis_hoverformat="%d %b %Y")
     return fig
 
 
-def drawdown_chart(runs: list) -> go.Figure:
-    """Fall from the running peak."""
-    fig = go.Figure()
-    for run in runs:
-        v = run[3]["values"]
-        path_line(fig, run, 100 * (v / np.maximum.accumulate(v) - 1), "%{y:.2f}%")
-    fig.update_layout(yaxis_title="Drawdown (%)", hovermode="x unified", xaxis_hoverformat="%d %b %Y")
-    return fig
+def month_card(out: dict) -> None:
+    """The last month revealed: what was predicted and what came."""
+    level = load_config()["simulator"]["var_level"]
+    m = out["log"][-1]
+    end_value = m["value"] + m["pnl"]
+    half = m["var"] / m["value"] if m["days"] else 0
+    verdict = {True: "worse than the bad-month estimate", False: "within the bad-month estimate",
+               None: "part month, not counted"}[m["breach"]]
+    color = GREEN if m["pnl"] >= 0 else RED
+    st.markdown(f"**Month from {day(m['row'])}** · predicted range USD {m['value'] * (1 - half):,.0f} to "
+                f"USD {m['value'] * (1 + half):,.0f} · ended at USD {end_value:,.0f} "
+                f"(<span style='color:{color}'>{m['pnl']:+,.0f}</span>) · {verdict}.", unsafe_allow_html=True)
 
 
-def mark_events(fig: go.Figure, first: pd.Timestamp, last: pd.Timestamp) -> go.Figure:
-    """Shade the known stress episodes that fall inside the simulated period."""
-    for name, start, end in load_config()["simulator"]["events"]:
-        a, b = max(pd.Timestamp(start), first), min(pd.Timestamp(end), last)
-        if a < b:
-            fig.add_vrect(x0=a, x1=b, fillcolor=GREY, opacity=0.12, line_width=0, annotation_text=name,
-                          annotation_position="top left", annotation_font_size=11)
-    return fig
+def compact_table(stats: list) -> None:
+    """Five columns, one row per portfolio."""
+    columns = {"Final value (USD)": "What the capital became.", "Return a year (%)": "Average daily return, annualised.",
+               "Yearly fluctuation (%)": "Annualised volatility: how much the value typically moves in a year.",
+               "Largest fall (%)": "Maximum drawdown: the biggest drop from a previous peak during the period.",
+               "Bad months beyond the estimate": "Months whose loss exceeded the 95% value-at-risk predicted for them."}
+    frame = pd.DataFrame([[n, f"{m['final_value']:,.0f}", f"{m['ann_return']:.1f}" if m["months"] >= engine.MONTHS_A_YEAR else "under a year", f"{m['ann_vol']:.1f}",
+                           f"{m['max_drawdown']:.1f}", f"{m['breaches']} of {m['months']}"] for n, m in stats],
+                         columns=["Portfolio", *columns])
+    st.dataframe(frame, hide_index=True, width="stretch",
+                 column_config={k: st.column_config.TextColumn(help=v) for k, v in columns.items()})
 
 
-def summary_table(runs: list, level: float) -> None:
-    """One row per portfolio."""
-    rows = []
-    for name, _, _, out in runs:
-        m = engine.summary(out, load_app()["rf"], level)
-        rows.append({"Portfolio": name, "Final value (USD)": f"{m['final_value']:,.0f}",
-                     "Annualised return (%)": f"{m['ann_return']:.2f}",
-                     "Annualised volatility (%)": f"{m['ann_vol']:.2f}", "Sharpe ratio": f"{m['sharpe']:.2f}",
-                     "Maximum drawdown (%)": f"{m['max_drawdown']:.2f}", "Worst month (%)": f"{m['worst_month']:.2f}",
-                     "VaR breaches / expected": f"{m['breaches']} / {m['expected_breaches']:.1f}",
-                     "Average turnover (%)": f"{m['turnover']:.1f}"})
-    table(pd.DataFrame(rows))
-
-
-def rebalance_log(out: dict) -> None:
-    """Predicted against realised, one row per rebalance date."""
+def simulation_details(runs: list, stats: list) -> None:
+    """Drawdown, the other statistics and the month-by-month log."""
     dates = load_app()["dates"]
-    log = pd.DataFrame([{"Date": dates[e["row"]], "Predicted volatility (%)": e["pred_vol"],
-                         "Realised volatility (%)": e["real_vol"], "Profit or loss (USD)": round(e["pnl"]),
-                         "VaR breach": {True: "Yes", False: "No", None: "part period"}[e["breach"]]}
-                        for e in out["log"]])
-    st.dataframe(log.style.map(lambda v: f"color: {GREEN if v >= 0 else RED}", subset=["Profit or loss (USD)"]),
-                 hide_index=True, width="stretch", key="log", on_select=jump, selection_mode="single-row",
-                 column_config={"Date": st.column_config.DateColumn(format="DD MMM YYYY"),
-                                "Predicted volatility (%)": st.column_config.NumberColumn(format="%.2f"),
-                                "Realised volatility (%)": st.column_config.NumberColumn(format="%.2f"),
-                                "Profit or loss (USD)": st.column_config.NumberColumn(format="localized")})
-    st.caption("Select a row to set the as-of date, then open Portfolio Risk or Market Risk Map.")
+    mine = runs[0][1]
+    st.subheader("Details for analysts")
+    with st.expander("Falls from the previous peak (drawdown)"):
+        fig = go.Figure()
+        for (name, out), color in zip(runs, (NAVY, GREY, SLATE)):
+            v = out["values"]
+            fig.add_scatter(x=dates[out["rows"]], y=100 * (v / np.maximum.accumulate(v) - 1), name=name,
+                            line=dict(color=color, width=1.3), hovertemplate="%{y:.2f}%")
+        fig.update_layout(yaxis_title="Drawdown (%)", hovermode="x unified", xaxis_hoverformat="%d %b %Y")
+        chart(fig, 300)
+    with st.expander("Full summary"):
+        table(pd.DataFrame([{"Portfolio": n, "Return for the risk taken (Sharpe ratio)": f"{m['sharpe']:.2f}",
+                             "Worst month (%)": f"{m['worst_month']:.2f}",
+                             "Bad months expected": f"{m['expected_breaches']:.1f}",
+                             "Traded at each rebalance (%)": f"{m['turnover']:.1f}"} for n, m in stats]))
+    with st.expander("Rebalance log"):
+        st.dataframe(pd.DataFrame([{"Month from": day(e["row"]), "Predicted fluctuation (%)": round(e["pred_vol"], 2),
+                                    "Actual fluctuation (%)": round(e["real_vol"], 2), "Profit or loss (USD)": round(e["pnl"]),
+                                    "Beyond the estimate": {True: "Yes", False: "No", None: "part month"}[e["breach"]]}
+                                   for e in mine["log"]]), hide_index=True, width="stretch")
+        st.selectbox("Open a month in step 2", [e["row"] for e in mine["log"]], index=None, format_func=day,
+                     key="month", on_change=open_month)
 
 
-def simulation_page() -> None:
-    """Run the portfolio through history and compare predicted with realised risk."""
+def simulation_page(pages: dict) -> None:
+    """Run the portfolio through history, month by month or all at once."""
     cfg, s = load_config(), st.session_state
-    st.title("Simulation")
-    require_valid_weights()
-    level = cfg["simulator"]["var_level"]
-    first, last = test_span()
-    a, b, c = st.columns([1, 1, 3])
-    a.date_input("Start date", min_value=first, max_value=last, key="sim_start", format="DD/MM/YYYY")
-    b.date_input("End date", min_value=first, max_value=last, key="sim_end", format="DD/MM/YYYY")
-    c.multiselect("Benchmarks (up to two)", list(benchmarks()), max_selections=2, key="benchmarks")
-    st.button("Run simulation", type="primary", on_click=run_simulation)
-    if "sim" not in s:
-        st.caption("Set the portfolio in the sidebar, choose a start date before the end date, and press Run simulation.")
+    if s.pop("go_to_risk", False):
+        st.switch_page(pages["risk"])
+    st.title("Simulate")
+    require_portfolio(pages)
+    rows = load_app()["test_rows"]
+    # a month is needed to simulate: from the latest dates, start at the beginning of the test period instead
+    if test_row(s["sim_start"]) > rows[-1] - cfg["horizon"]:
+        s["sim_start"] = date_of(rows[0])
+    a, b, c = st.columns([1, 1, 2])
+    limits = dict(min_value=date_of(rows[0]), max_value=date_of(rows[-1]), format="DD/MM/YYYY")
+    a.date_input("Start date", key="sim_start", **limits)
+    b.date_input("End date", key="sim_end", **limits)
+    c.selectbox("Compare with", [NONE, *benchmarks()], key="bench")
+    start, end = test_row(s["sim_start"]), test_row(s["sim_end"])
+    if end <= start:
+        st.markdown("**Choose an end date after the start date.**")
         return
-    runs = s["sim"]["runs"]
-    span = load_app()["dates"][runs[0][3]["rows"][[0, -1]]]
-    st.markdown(f"Results for {s['sim']['text']}")
-    st.subheader("Portfolio value")
-    chart(mark_events(value_chart(runs, level), *span), 440,
-          f"Range: each period's starting value ± the one-sided {level:.0%} Gaussian quantile of the "
-          f"{cfg['horizon']}-day forecast volatility.")
-    st.subheader("Drawdown")
-    chart(mark_events(drawdown_chart(runs), *span), 300)
-    st.subheader("Summary")
-    summary_table(runs, level)
-    st.caption(f"Month: a full holding period of {cfg['horizon']} trading days. A breach is a loss beyond the "
-               f"{level:.0%} value-at-risk predicted at its start.")
-    st.subheader("Rebalance log, your portfolio")
-    rebalance_log(runs[0][3])
+    current = s.get("sim", {})
+    if current.get("key", (None,))[0:3] != (signature(), start, end) or current["key"][3:] != (s["bench"], s["bench2"]):
+        s.pop("sim", None)                      # inputs changed: old results must not stay on screen
+    left, right, _ = st.columns([1, 1, 2])
+    left.button("Play month by month", on_click=play, args=(start, end, 1), width="stretch")
+    right.button("Run to the end", type="primary", on_click=play, args=(start, end, None), width="stretch")
+    if "sim" not in s:
+        return
+    sim, level = s["sim"], cfg["simulator"]["var_level"]
+    total = len(sim["runs"][0][1]["log"])
+    shown = sim["shown"]
+    runs = [(n, out if shown == total else engine.truncate(out, shown)) for n, out in sim["runs"]]
+    stats = [(n, engine.summary(out, load_app()["rf"], level)) for n, out in runs]
+    if shown < total:
+        st.button(f"Next month ({shown} of {total} shown)", on_click=play, args=(start, end, 1))
+        month_card(runs[0][1])
+    st.markdown(f"<div class='headline'>{engine.result_sentence(stats[0][1], s['capital'])}</div>", unsafe_allow_html=True)
+    chart(value_chart(runs), 430, "The band is the range the model expected, widening from each rebalance date. "
+                                  "A red dot ends a month that lost more than the bad-month estimate.")
+    compact_table(stats)
+    simulation_details(runs, stats)
 
 
-# ---------- page 4 ----------
+# ---------- about ----------
 
-def model_page() -> None:
+def about_page(pages: dict) -> None:
     """What the model is and how it scored against the strongest baseline."""
-    st.title("About the Model")
-    st.markdown("A small Transformer trained on 2007–2015 data. It starts from the standard EWMA estimate of next "
-                "month's risk, raises or lowers each fund's volatility where recent behaviour calls for it, and "
-                "blends EWMA's correlations between funds with its own view. The forecast is the average of three "
-                "separately trained copies.")
+    st.title("About")
+    st.markdown("A small Transformer trained on 2007–2015 data. It starts from a standard estimate of next month's "
+                "risk (EWMA, an average that counts recent days more), raises or lowers each fund's volatility where "
+                "recent behaviour calls for it, and blends the correlations between funds with its own view. The "
+                "forecast is the average of three separately trained copies.")
     image = APP / "architecture.jpg"
     if image.exists():
-        st.image(str(image), width=820)
+        st.image(str(image), width=760)
     else:
         st.caption(f"Architecture figure not found. Copy report/figures/architecture.jpg to {image}.")
-    figures([("Learned parameters", f"{load_app()['meta']['n_parameters']:,}")])
-    st.subheader("Against DCC-GARCH")
+    st.metric("Numbers the model learned", f"{load_app()['meta']['n_parameters']:,}")
+    st.subheader("Against DCC-GARCH, a standard statistical risk model")
     runs = load_csv("experiments/runs_overview.csv").set_index("run")
     val_model = runs.loc[[f"gate50_s{k}" for k in load_config()["train"]["seeds"]], "best_val_nll"].mean()
     val = load_csv("results/scores.csv", index_col=0)
     test = load_csv("reports/test_results/forecast_scores.csv", index_col=0)
-    table(pd.DataFrame({"Period": ["Validation NLL", "Test NLL"],
-                        "Model": [f"{val_model:.2f}", f"{test.loc['tf_corr', 'mean_nll']:.2f}"],
+    table(pd.DataFrame({"Period": ["Validation score (NLL)", "Test score (NLL)"],
+                        "This model": [f"{val_model:.2f}", f"{test.loc['tf_corr', 'mean_nll']:.2f}"],
                         "DCC-GARCH": [f"{val.loc['dcc_garch', 'mean_nll']:.2f}",
                                       f"{test.loc['dcc_garch', 'mean_nll']:.2f}"]}))
-    st.caption("Gaussian negative log-likelihood of the next month's returns; lower is better. "
-               "Model: mean of the three seeds' scores.")
+    st.caption("NLL (negative log-likelihood) measures how surprised a forecast is by the next month's actual returns; "
+               "lower is better. The model's figure is the average of its three copies.")
 
 
 def main() -> None:
-    """Shared header and controls, then the selected page."""
+    """Navigation, shared header and advanced settings, then the selected page."""
     st.set_page_config(page_title="Portfolio Risk Simulator", layout="wide")
     st.html(CSS)
     if not (APP / "returns.npz").exists():
         st.error("data/app/ is missing. Run: python -m pipeline.interface.precompute")
         st.stop()
     init_state()
-    page = st.navigation([st.Page(portfolio_page, title="Portfolio Risk", default=True),
-                          st.Page(riskmap_page, title="Market Risk Map", url_path="riskmap"),
-                          st.Page(simulation_page, title="Simulation", url_path="simulation"),
-                          st.Page(model_page, title="About the Model", url_path="model")])
-    sidebar()
-    s = st.session_state
-    st.html(f'<div class="strip"><b>Portfolio Risk Simulator</b><span>As of {day(test_row(s["asof"]))} · '
-            f'Portfolio value USD {s["capital"]:,.0f}</span></div>')
+    pages = {}
+    for key, title, func in (("build", STEPS[0], build_page), ("risk", STEPS[1], risk_page),
+                             ("simulate", STEPS[2], simulation_page), ("about", "About", about_page)):
+        pages[key] = st.Page(lambda f=func: f(pages), title=title, url_path=key, default=key == "build")
+    page = st.navigation(list(pages.values()))
+    advanced()
+    strip(page.title)
     page.run()
 
 
