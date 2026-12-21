@@ -204,6 +204,31 @@ of the step before it.
 <https://stooq.com/q/d/l/?s=iwm.us&i=d> and save it as `data/external/stooq_2026-11-22/iwm_us_d.csv`.
 Without it, the diagnostics skip the IWM cross-check; the rest of the pipeline does not need it.
 
+## Interface
+
+A local portfolio risk simulator around the presented model (test period only, from 2 January 2020).
+Build the round 1 data first (run order steps 2 to 7b), pre-compute once, then start the app:
+
+```powershell
+python -m pipeline.interface.precompute
+streamlit run src/pipeline/interface/app.py
+```
+
+| Page | Shows |
+|---|---|
+| Portfolio Risk | holdings, predicted volatility, value-at-risk and expected shortfall for the next 21 trading days, risk contribution by fund, the same portfolio under five risk models, what then happened, a minimum-variance suggestion |
+| Market Risk Map | each fund's predicted volatility, the correlation forecast (and what the network adds to EWMA), the volatility corrections |
+| Simulation | the portfolio and up to two benchmarks run through history: value with the predicted range, drawdown, summary, rebalance log |
+| About the Model | architecture figure, parameter count, scores against DCC-GARCH |
+
+The sidebar sets capital, as-of date, risk model, allocation strategy (custom, minimum variance, risk target,
+equal weight) and rebalancing. The risk target and the suggestion are illustrations, not investment advice.
+
+**Data read:** `data/app/` (written by `precompute` from `data/raw/`, the baselines and the seed 42 to 44 weights),
+`experiments/runs_overview.csv`, `results/scores.csv`, `reports/test_results/forecast_scores.csv`,
+`config.yaml`. The architecture figure is copied by hand to `data/app/architecture.jpg`.
+Computations are in `src/pipeline/interface/engine.py`; screenshots are in `reports/interface/`.
+
 ## Folders
 
 - `data/` — raw snapshot (`data/raw/`, frozen), cleaned data, arrays, forecasts (git-ignored).

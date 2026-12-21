@@ -168,6 +168,9 @@ def sorted_bars(labels: list, values: np.ndarray, color, axis: str) -> go.Figure
                            text=[f"{v:.1f}" if abs(v) >= 0.05 else "" for v in values[order]],
                            textposition="outside", cliponaxis=False, hovertemplate="%{y}: %{x:.2f}<extra></extra>"))
     fig.update_layout(xaxis_title=axis)
+    if values.min() < 0:          # keep the label of a negative bar clear of the fund names
+        room = 0.15 * np.ptp(values)
+        fig.update_xaxes(range=[values.min() - room, max(values.max(), 0) + room])
     fig.update_yaxes(showgrid=False)
     return fig
 
