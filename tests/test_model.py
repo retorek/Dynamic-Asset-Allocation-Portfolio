@@ -11,8 +11,13 @@ from pipeline.training.train import fit, gaussian_nll
 def test_table_is_valid_and_loss_matches_numpy():
     cfg = load_config()
     torch.manual_seed(0)
-    model = build_model(cfg).eval()
-    sigma = model(torch.randn(3, len(cfg["tickers"]), cfg["lookback"], len(cfg["features"])))
+    x = torch.randn(3, len(cfg["tickers"]), cfg["lookback"], len(cfg["features"]))
+    ewma = torch.eye(len(cfg["tickers"]), dtype=torch.float64).repeat(3, 1, 1) * 2
+    full = build_model({**cfg, "model": {**cfg["model"], "kind": "full_table"}}).eval()(x)
+    assert torch.linalg.eigvalsh(full).min() > 0
+    model = build_model(cfg).eval()                                   # the presented ewma_corrected model
+    sigma = model(x, ewma)
+    assert torch.allclose(torch.diagonal(sigma, dim1=1, dim2=2), torch.diagonal(ewma, dim1=1, dim2=2))   # starts at EWMA's volatilities
     assert torch.allclose(sigma, sigma.transpose(1, 2)) and torch.linalg.eigvalsh(sigma).min() > 0
     y = torch.randn(3, cfg["horizon"], len(cfg["tickers"]), dtype=torch.float64)
     expected = np.mean([numpy_nll(sigma[k].detach().numpy(), y[k].numpy()) for k in range(3)])

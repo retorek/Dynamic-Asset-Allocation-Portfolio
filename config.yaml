@@ -18,20 +18,24 @@ log_floor: 1.0e-8
 trading_cost: 0.0
 dm_max_lags: 20
 seed: 42
-model:                         # step 10: sizes of the Transformer (starting values, tuned later on validation data)
-  width: 64
+model:                         # round 1 final model (experiments/runs/gate50_s42/config.json)
+  # round 1 started at: width 64, heads 4, feed_forward 128, dropout 0.1, weight_decay 0.01
+  kind: ewma_corrected         # or full_table (the comparison model)
+  width: 32
   heads: 4
   time_layers: 2
   relation_layers: 1
-  feed_forward: 128
+  feed_forward: 64
   profile_size: 8
-  dropout: 0.1
-  init_swing: 1.0              # daily volatility (%) the model starts from
-train:                         # step 11: training loop (starting values)
+  dropout: 0.25
+  init_swing: 1.0              # daily volatility (%) the full_table model starts from
+  gate_init: 0.0               # sigmoid(0) = 0.5 weight on the learned correlation at the start (trainable)
+train:
   lr: 0.001
-  weight_decay: 0.01
+  weight_decay: 0.1
   batch_size: 64
   max_epochs: 100
   patience: 10                 # stop after this many epochs without a better validation loss
   warmup_steps: 100
   grad_clip: 1.0
+  seeds: [42, 43, 44]          # one model per seed; the forecast is their average, no seed picking

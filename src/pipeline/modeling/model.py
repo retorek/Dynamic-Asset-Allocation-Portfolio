@@ -23,15 +23,24 @@ def encoder(width: int, heads: int, layers: int, feed_forward: int, dropout: flo
     return nn.TransformerEncoder(layer, layers, enable_nested_tensor=False)
 
 
-def build_table(swing_raw: torch.Tensor, profile: torch.Tensor, noise_raw: torch.Tensor) -> torch.Tensor:
-    """Sigma = diag(swing) C diag(swing), with C from B Bt + diag(noise): symmetric and invertible whatever the heads say."""
-    swing = F.softplus(swing_raw.squeeze(-1).double())            # (B, N) each fund's own swing, always > 0
+def correlation(profile: torch.Tensor, noise_raw: torch.Tensor) -> torch.Tensor:
+    """C from B Bt + diag(noise): a valid correlation table whatever the heads say."""
     noise = F.softplus(noise_raw.squeeze(-1).double())            # (B, N) movement shared with no one, always > 0
     b = profile.double()                                          # (B, N, k) direction profile per fund
     shared = b @ b.transpose(1, 2) + torch.diag_embed(noise)      # (B, N, N)
     d = torch.sqrt(torch.diagonal(shared, dim1=1, dim2=2))        # (B, N)
-    corr = shared / (d.unsqueeze(2) * d.unsqueeze(1))             # unit diagonal: a correlation table
-    return swing.unsqueeze(2) * corr * swing.unsqueeze(1)         # (B, N, N) risk table
+    return shared / (d.unsqueeze(2) * d.unsqueeze(1))             # unit diagonal
+
+
+def scale_table(swing: torch.Tensor, corr: torch.Tensor) -> torch.Tensor:
+    """Sigma = diag(swing) C diag(swing): symmetric and invertible for positive swings."""
+    return swing.unsqueeze(2) * corr * swing.unsqueeze(1)
+
+
+def build_table(swing_raw: torch.Tensor, profile: torch.Tensor, noise_raw: torch.Tensor) -> torch.Tensor:
+    """Risk table straight from the three heads; softplus keeps each fund's swing positive."""
+    swing = F.softplus(swing_raw.squeeze(-1).double())            # (B, N) each fund's own swing, always > 0
+    return scale_table(swing, correlation(profile, noise_raw))    # (B, N, N) risk table
 
 
 class RiskTableModel(nn.Module):
@@ -56,11 +65,11 @@ class RiskTableModel(nn.Module):
         nn.init.zeros_(self.swing_head.weight)
         nn.init.constant_(self.swing_head.bias, math.log(math.expm1(init_swing)))   # softplus(bias) = init_swing: start at typical daily volatility (%)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """x (B, N funds, L days, F features) -> risk table (B, N, N), float64."""
+    def read(self, x: torch.Tensor) -> torch.Tensor:
+        """Stages 1-4: x (B, N funds, L days, F features) -> one summary per fund (B, N, D)."""
         b, n, length, _ = x.shape                                     # (B, N, L, F): stage 1, the input window
 
-        # Stage 2, embed: 11 numbers per day become 64, then add context
+        # Stage 2, embed: F numbers per day become D, then add context
         h = self.project(x)                                           # (B, N, L, D)
         h = h + self.position                                         # fixed: how many days ago each day was
         h = h + self.fund_identity.weight[None, :, None, :]           # learned: which fund the shared reader is reading
@@ -70,19 +79,53 @@ class RiskTableModel(nn.Module):
         h = h[:, -1].reshape(b, n, -1)                                # keep the latest day: one summary per fund, (B, N, D)
 
         # Stage 4, relationship reader: the 20 funds look at each other
-        h = self.relation_reader(h)                                   # (B, N, D)
+        return self.relation_reader(h)                                # (B, N, D)
 
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """x (B, N, L, F) -> risk table (B, N, N), float64."""
+        h = self.read(x)                                              # (B, N, D): stages 1-4
         # Stage 5, table builder: three heads, then fixed math
         return build_table(self.swing_head(h), self.direction_head(h), self.noise_head(h))   # (B, N, N)
+
+
+class EwmaCorrected(RiskTableModel):
+    """Start from EWMA and learn only corrections, which needs far less data than learning the whole table.
+
+    Sigma = diag(s) [(1 - g) C_ewma + g C_model] diag(s), s = EWMA volatility x exp(swing head), g = sigmoid(gate).
+    """
+
+    def __init__(self, *args, gate_init: float):
+        super().__init__(*args)
+        nn.init.zeros_(self.swing_head.weight)
+        nn.init.zeros_(self.swing_head.bias)                          # start exactly at the EWMA volatilities
+        self.gate = nn.Parameter(torch.tensor(gate_init))             # sigmoid(gate) = weight on the learned correlation
+
+    def forward(self, x: torch.Tensor, ewma: torch.Tensor) -> torch.Tensor:
+        """x (B, N, L, F), ewma (B, N, N) float64 -> risk table (B, N, N), float64."""
+        h = self.read(x)                                              # (B, N, D): stages 1-4
+        # Stage 5a, split EWMA into volatilities and correlations
+        s_e = torch.sqrt(torch.diagonal(ewma, dim1=1, dim2=2))        # (B, N)
+        corr_e = ewma / (s_e.unsqueeze(2) * s_e.unsqueeze(1))         # (B, N, N)
+        # Stage 5b, the model's corrections
+        corr_m = correlation(self.direction_head(h), self.noise_head(h))   # (B, N, N)
+        s = s_e * torch.exp(self.swing_head(h).squeeze(-1).double())  # (B, N)
+        # Stage 5c, mix the two correlation tables with the gate
+        g = torch.sigmoid(self.gate)
+        return scale_table(s, (1 - g) * corr_e + g * corr_m)          # (B, N, N)
 
 
 def build_model(cfg: dict) -> RiskTableModel:
     """Every size comes from config.yaml, so nothing is hard-coded here."""
     m = cfg["model"]
-    return RiskTableModel(len(cfg["tickers"]), len(cfg["features"]), cfg["lookback"], m["width"], m["heads"],
-                          m["time_layers"], m["relation_layers"], m["feed_forward"], m["profile_size"], m["dropout"], m["init_swing"])
+    sizes = (len(cfg["tickers"]), len(cfg["features"]), cfg["lookback"], m["width"], m["heads"],
+             m["time_layers"], m["relation_layers"], m["feed_forward"], m["profile_size"], m["dropout"], m["init_swing"])
+    if m["kind"] == "full_table":
+        return RiskTableModel(*sizes)
+    if m["kind"] == "ewma_corrected":
+        return EwmaCorrected(*sizes, gate_init=m["gate_init"])
+    raise ValueError(f"model.kind must be full_table or ewma_corrected, got {m['kind']!r}")
 
 
 def count_parameters(model: nn.Module) -> int:
-    """Learned numbers, to compare with the design (103,114)."""
+    """Learned numbers, to report the size of the model."""
     return sum(p.numel() for p in model.parameters())
