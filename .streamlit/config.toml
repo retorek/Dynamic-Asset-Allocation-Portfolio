@@ -1,0 +1,19 @@
+[theme]
+base = "light"
+primaryColor = "#0B2545"
+backgroundColor = "#F7F6F2"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1B1F24"
+borderColor = "#D9D9D4"
+baseRadius = "3px"
+font = "sans-serif"
+
+[client]
+toolbarMode = "viewer"
+
+[server]
+headless = true
+address = "localhost"      # local interface only, not exposed on the network
+
+[browser]
+gatherUsageStats = false

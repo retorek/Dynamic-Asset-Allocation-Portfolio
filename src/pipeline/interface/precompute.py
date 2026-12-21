@@ -11,12 +11,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-from scipy.optimize import minimize
 
 from pipeline.config import PROJECT_ROOT, TRADING_DAYS_PER_YEAR as YEAR, clean_dir, forecast_dir, load_config
 from pipeline.data.examples import load_feature_dates
 from pipeline.evaluation.backtest import equal_weights, min_variance_weights, rebalance_positions, run_backtest, summarize
 from pipeline.evaluation.metrics import gaussian_nll, labels
+from pipeline.interface.engine import min_variance_weights_capped
 from pipeline.modeling.baselines import dcc_garch_forecasts, ewma_covs, historical_cov, ledoit_wolf_cov
 from pipeline.modeling.model import build_model, count_parameters
 from pipeline.training.train import make_tensors, predict
@@ -30,19 +30,6 @@ def app_dir() -> Path:
     path = PROJECT_ROOT / "data" / "app"
     path.mkdir(parents=True, exist_ok=True)
     return path
-
-
-def min_variance_weights_capped(sigma: np.ndarray, max_weight: float, group_idx: list[int], group_max: float) -> np.ndarray:
-    """Min-variance with a cap per fund and on the bond group, so one fund or asset class cannot dominate."""
-    n = len(sigma)
-    res = minimize(lambda w: w @ sigma @ w, np.full(n, 1 / n), jac=lambda w: 2 * sigma @ w, method="SLSQP",
-                   bounds=[(0, max_weight)] * n,
-                   constraints=[{"type": "eq", "fun": lambda w: w.sum() - 1},
-                                {"type": "ineq", "fun": lambda w: group_max - w[group_idx].sum()}],
-                   options={"ftol": 1e-12, "maxiter": 1000})
-    if not res.success:
-        raise RuntimeError(f"capped min-variance optimization failed: {res.message}")
-    return np.clip(res.x, 0, max_weight)   # round-off only
 
 
 def baseline_tables(cfg: dict, R: np.ndarray, dates: pd.DatetimeIndex, idx: np.ndarray) -> dict:

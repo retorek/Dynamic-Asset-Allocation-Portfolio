@@ -43,3 +43,11 @@ portfolio:                     # interface: capped min-variance rule, shown besi
   max_weight: 0.20
   bond_group: [TLT, IEF, LQD, HYG]
   bond_group_max: 0.50
+  risk_target_range: [2, 15]   # interface slider: target annualised volatility, % p.a.
+  risk_target_default: 5
+simulator:                     # interface only
+  capital: 100000              # default starting amount, USD
+  var_level: 0.95              # value-at-risk and expected-shortfall confidence
+  events:                      # shaded on the simulation charts: [name, first day, last day]
+    - [March 2020 crash, 2020-02-19, 2020-03-23]
+    - [2022 rate shock, 2022-01-03, 2022-10-24]
