@@ -1,11 +1,15 @@
-# CS495 Portfolio Risk Forecasting
+# Deep Learning-Based Portfolio Risk Forecasting and Dynamic Asset Allocation
 
-A deep-learning course project (CS495). It forecasts next month's risk table, the 20 × 20 covariance
-matrix of daily returns for 20 US-listed exchange-traded funds (ETFs), and uses the forecast to build a
-minimum-variance portfolio, rebalanced every month. The forecast will come from a small Transformer
-trained from scratch, compared with four traditional forecasting methods.
+CS495 Deep Learning final project by Hedi Triki, Youssef Bouattour, Hamza Lakoud and Mohamed Amine Zribi
+(defended on 22 December 2026).
 
-**Status:** finished. The presented model is the round 1 final Transformer (below).
+The project forecasts next month's risk table, the 20 × 20 covariance matrix of daily returns for 20 US-listed
+exchange-traded funds (ETFs), and uses the forecast to build a minimum-variance portfolio, rebalanced every
+month. The forecast comes from a small Transformer trained from scratch, compared with four traditional
+forecasting methods.
+
+**Status:** finished. The presented model is the round 1 final Transformer (below). The final course report is
+submitted separately; Reports 1 and 2 in `reports/` are the working reports written during the project.
 
 | Asset class | Funds |
 |---|---|
@@ -27,8 +31,8 @@ All settings live in `config.yaml`.
 
 ## Where the project stands
 
-**Done:** data pipeline, data checks, four traditional baselines, the Transformer, and one test-period run with
-frozen weights (Reports 1 and 2 in `reports/`).
+**Done:** data pipeline, data checks, four traditional baselines, the Transformer, one test-period run with
+frozen weights (Reports 1 and 2 in `reports/`), and the interface (below).
 
 - **The test period (2020 onward) has been used once** (`reports/test_protocol.json`). Any further model change
   needs a new, unseen period.
@@ -63,6 +67,8 @@ To score the saved round 1 weights on validation without training:
 ```powershell
 python -m pipeline.training.train --from-checkpoints experiments/runs/gate50
 ```
+
+The same for the starting design, the full-table Transformer (regularized setting):
 
 ```powershell
 python -m pipeline.training.train --kind full_table --from-checkpoints experiments/runs/combo
@@ -113,8 +119,8 @@ p < 0.001). This is the score the Transformer must beat.
 | Equal weight | 8.32 % | 9.33 % | 0.97 | −12.70 % |
 
 Minimum variance targets the lowest volatility, so volatility is the main measure here. Every
-forecast-based portfolio has less than half the volatility of equal weight. With no maximum weight
-yet, they hold mostly intermediate Treasuries (IEF, about 60 %) and high-yield bonds (HYG, 20–25 %).
+forecast-based portfolio has less than half the volatility of equal weight. With no maximum weight,
+they hold mostly intermediate Treasuries (IEF, about 60 %) and high-yield bonds (HYG, 20–25 %).
 
 ## How inconsistent data was fixed
 
@@ -151,8 +157,9 @@ Choices that affect how the results should be read:
   next day is used for the whole month (a simplification).
 - **EWMA:** λ = 0.94 and 0.97 are both run; 0.97 is kept because it scores better on training data.
 - **Backtest:** rebalanced every 21 trading days, long-only, fully invested, no maximum weight; weights drift
-  with prices between rebalances. The trading cost (0 for now) would be charged on the first day after each
-  rebalance; the first purchase from cash is left out of average turnover. The risk-free rate for the Sharpe
+  with prices between rebalances. No trading cost is charged (the setting exists and would apply on the first
+  day after each rebalance); the first purchase from cash is left out of average turnover. A maximum weight per
+  fund is left as future work. The risk-free rate for the Sharpe
   ratio is the daily T-bill rate.
 
 ## Install
@@ -210,7 +217,8 @@ Without it, the diagnostics skip the IWM cross-check; the rest of the pipeline d
 ## Interface
 
 A local portfolio risk simulator around the presented model (test period only, from 2 January 2020).
-Build the round 1 data first (run order steps 2 to 7b), pre-compute once, then start the app:
+It needs the round 1 data: with the frozen snapshot in `data/raw/`, run steps 0 and 2 to 7b of the run order
+(step 1 is skipped because the snapshot already exists), pre-compute once, then start the app:
 
 ```powershell
 python -m pipeline.interface.precompute
@@ -239,7 +247,10 @@ Computations are in `src/pipeline/interface/engine.py`; screenshots are in `repo
 - `data/` — raw snapshot (`data/raw/`, frozen), cleaned data, arrays, forecasts (git-ignored).
 - `data/external/` — second-source files downloaded by hand, one dated folder each (git-ignored).
 - `results/` — small tables and figures (tracked); exploratory analysis in `results/eda/`.
-- `src/pipeline/` — one module per step, grouped by phase and run with `python -m pipeline.<phase>.<module>`: `data/` (download, clean, features, examples, splits, eda, diagnostics), `modeling/` (baselines, model), `training/` (train), `evaluation/` (metrics, backtest). `config.py`, `plotstyle.py` and `environment.py` are shared.
+- `src/pipeline/` — one module per step, grouped by phase and run with `python -m pipeline.<phase>.<module>`: `data/` (download, clean, features, examples, splits, eda, diagnostics), `modeling/` (baselines, model), `training/` (train), `evaluation/` (metrics, backtest), `interface/` (precompute, engine, app). `config.py`, `plotstyle.py` and `environment.py` are shared.
+- `experiments/` — the exact scripts, logs and saved runs (weights, settings, training logs) behind every model in the reports; `runs_overview.csv` lists them.
+- `reports/` — Reports 1 and 2, the test protocol, the test-period results (`test_results/`) and the interface screenshots (`interface/`).
+- `.streamlit/` — the interface theme.
 - `tests/` — pytest tests on small synthetic data; no internet needed.
 - `notebooks/` — one-off exploration only, never pipeline code.
 
