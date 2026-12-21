@@ -186,6 +186,10 @@ Training runs on CUDA (WSL). Steps 1 to 8 above are rerun first (features now 13
 Results of version 2: `results/feature_groups_v2.csv`, `search_v2.csv`, `search_rerun_v2.csv`, `search_lambda_v2.csv`,
 `experiments_v2.csv`, `chosen_v2.json`, `hint_checks.json`, `mhex_checks.json`; test-period tables go to `reports/test_results_v2/`.
 
+**Test period (2020-2026, run once after freezing):** version 2 scores NLL 24.68 against 21.13 for DCC-GARCH (significantly
+worse) and 22.22 for version 1's final model; uncapped min-variance volatility ties (5.41% vs 5.39%). Details:
+`reports/Report3_v2_design_and_tuning.pdf`, `reports/Report4_v2_test_period.pdf`.
+
 ## Folders
 
 - `data/` — raw snapshot (`data/raw/`, frozen), cleaned data, arrays, forecasts (git-ignored).
